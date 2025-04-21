@@ -23,14 +23,24 @@ logger = logging.getLogger("schema_update")
 def create_analytics_tables():
     """Create analytics tables if they don't exist yet"""
     with app.app_context():
+        # First, let's determine the actual table names in the database
+        inspector = db.inspect(db.engine)
+        existing_tables = inspector.get_table_names()
+        
+        # Check which version of table names we have
+        video_table = "video" if "video" in existing_tables else "videos"
+        user_table = "user" if "user" in existing_tables else "users"
+        
+        logger.info(f"Using '{video_table}' as video table and '{user_table}' as user table")
+        
         meta = MetaData()
         
-        # Define crux_view_events table
+        # Define crux_view_events table with the correct foreign key references
         view_events = Table(
             'crux_view_events', meta,
             Column('id', Integer, primary_key=True, index=True),
-            Column('video_id', Integer, ForeignKey("videos.id"), nullable=False),
-            Column('user_id', Integer, ForeignKey("users.id"), nullable=True),
+            Column('video_id', Integer, nullable=False),  # We'll add the FK constraint later
+            Column('user_id', Integer, nullable=True),  # We'll add the FK constraint later
             Column('session_id', String(64), nullable=False),
             Column('ip_address', String(45), nullable=True),
             Column('user_agent', String(255), nullable=True),
@@ -46,8 +56,8 @@ def create_analytics_tables():
         engagement_events = Table(
             'crux_engagement_events', meta,
             Column('id', Integer, primary_key=True, index=True),
-            Column('video_id', Integer, ForeignKey("videos.id"), nullable=False),
-            Column('user_id', Integer, ForeignKey("users.id"), nullable=True),
+            Column('video_id', Integer, nullable=False),  # We'll add the FK constraint later
+            Column('user_id', Integer, nullable=True),  # We'll add the FK constraint later
             Column('session_id', String(64), nullable=False),
             Column('event_type', String(32), nullable=False, index=True),
             Column('event_data', JSONB, nullable=True),
@@ -61,7 +71,7 @@ def create_analytics_tables():
         content_analytics = Table(
             'crux_content_analytics', meta,
             Column('id', Integer, primary_key=True, index=True),
-            Column('video_id', Integer, ForeignKey("videos.id"), nullable=False, unique=True),
+            Column('video_id', Integer, nullable=False, unique=True),  # We'll add the FK constraint later
             Column('views', Integer, default=0),
             Column('unique_viewers', Integer, default=0),
             Column('likes', Integer, default=0),
@@ -82,7 +92,7 @@ def create_analytics_tables():
         user_analytics = Table(
             'crux_user_analytics', meta,
             Column('id', Integer, primary_key=True, index=True),
-            Column('user_id', Integer, ForeignKey("users.id"), nullable=False, unique=True),
+            Column('user_id', Integer, nullable=False, unique=True),  # We'll add the FK constraint later
             Column('videos_watched', Integer, default=0),
             Column('total_watch_time', Integer, default=0),
             Column('likes_given', Integer, default=0),
@@ -96,13 +106,17 @@ def create_analytics_tables():
             Column('updated_at', DateTime, nullable=False)
         )
         
-        # Create monetization tracking tables
+        # Create monetization tracking tables with dynamic table name references
+        # First determine the right link table
+        link_table = "monetization_link" if "monetization_link" in existing_tables else "monetization_links"
+        logger.info(f"Using '{link_table}' as monetization link table")
+        
         monetization_clicks = Table(
             'monetization_clicks', meta,
             Column('id', Integer, primary_key=True),
-            Column('link_id', Integer, ForeignKey("monetization_links.id"), nullable=False),
-            Column('video_id', Integer, ForeignKey("videos.id"), nullable=True),
-            Column('user_id', Integer, ForeignKey("users.id"), nullable=True),
+            Column('link_id', Integer, nullable=False),  # We'll add the FK constraint later
+            Column('video_id', Integer, nullable=True),  # We'll add the FK constraint later
+            Column('user_id', Integer, nullable=True),  # We'll add the FK constraint later
             Column('session_id', String(64), nullable=False),
             Column('click_id', String(64), nullable=False, unique=True),
             Column('ip_address', String(45), nullable=True),
@@ -118,7 +132,7 @@ def create_analytics_tables():
         monetization_conversions = Table(
             'monetization_conversions', meta,
             Column('id', Integer, primary_key=True),
-            Column('click_id', Integer, ForeignKey("monetization_clicks.id"), nullable=False, unique=True),
+            Column('click_id', Integer, nullable=False, unique=True),  # We'll add the FK constraint later
             Column('conversion_id', String(64), nullable=False, unique=True),
             Column('status', String(20), nullable=False, default="confirmed"),
             Column('amount', Numeric(10, 2), nullable=False),
@@ -134,7 +148,7 @@ def create_analytics_tables():
         monetization_earnings = Table(
             'monetization_earnings', meta,
             Column('id', Integer, primary_key=True),
-            Column('link_id', Integer, ForeignKey("monetization_links.id"), nullable=False),
+            Column('link_id', Integer, nullable=False),  # We'll add the FK constraint later
             Column('period_start', DateTime, nullable=False),
             Column('period_end', DateTime, nullable=False),
             Column('clicks', Integer, default=0),
@@ -279,42 +293,142 @@ def update_existing_tables():
 def add_foreign_key_constraints():
     """Add foreign key constraints that might be missing"""
     with app.app_context():
+        # First, let's determine the actual table names in the database
+        inspector = db.inspect(db.engine)
+        existing_tables = inspector.get_table_names()
+        
+        # Check which version of table names we have
+        video_table = "video" if "video" in existing_tables else "videos"
+        user_table = "user" if "user" in existing_tables else "users"
+        link_table = "monetization_link" if "monetization_link" in existing_tables else "monetization_links"
+        video_mon_table = "video_monetization"
+        geo_targeting_table = "geo_targeting"
+        
+        logger.info(f"Using '{video_table}' as video table, '{user_table}' as user table, and '{link_table}' as link table")
+        
         conn = db.engine.connect()
         transaction = conn.begin()
         try:
+            # Define the constraints with the correct table names
             constraints = [
+                # Video monetization constraints
                 (
                     "fk_video_monetization_video", 
-                    "video_monetization", 
+                    video_mon_table, 
                     "video_id", 
-                    "videos", 
+                    video_table, 
                     "id"
                 ),
                 (
                     "fk_video_monetization_primary_link", 
-                    "video_monetization", 
+                    video_mon_table, 
                     "primary_link_id", 
-                    "monetization_links", 
+                    link_table, 
                     "id"
                 ),
                 (
                     "fk_video_monetization_secondary_link", 
-                    "video_monetization", 
+                    video_mon_table, 
                     "secondary_link_id", 
-                    "monetization_links", 
+                    link_table, 
                     "id"
                 ),
                 (
                     "fk_geo_targeting_link", 
-                    "geo_targeting", 
+                    geo_targeting_table, 
                     "link_id", 
-                    "monetization_links", 
+                    link_table, 
+                    "id"
+                ),
+                
+                # Analytics tables constraints
+                (
+                    "fk_crux_view_events_video", 
+                    "crux_view_events", 
+                    "video_id", 
+                    video_table, 
+                    "id"
+                ),
+                (
+                    "fk_crux_view_events_user", 
+                    "crux_view_events", 
+                    "user_id", 
+                    user_table, 
+                    "id"
+                ),
+                (
+                    "fk_crux_engagement_events_video", 
+                    "crux_engagement_events", 
+                    "video_id", 
+                    video_table, 
+                    "id"
+                ),
+                (
+                    "fk_crux_engagement_events_user", 
+                    "crux_engagement_events", 
+                    "user_id", 
+                    user_table, 
+                    "id"
+                ),
+                (
+                    "fk_crux_content_analytics_video", 
+                    "crux_content_analytics", 
+                    "video_id", 
+                    video_table, 
+                    "id"
+                ),
+                (
+                    "fk_crux_user_analytics_user", 
+                    "crux_user_analytics", 
+                    "user_id", 
+                    user_table, 
+                    "id"
+                ),
+                
+                # Monetization tracking constraints
+                (
+                    "fk_monetization_clicks_link", 
+                    "monetization_clicks", 
+                    "link_id", 
+                    link_table, 
+                    "id"
+                ),
+                (
+                    "fk_monetization_clicks_video", 
+                    "monetization_clicks", 
+                    "video_id", 
+                    video_table, 
+                    "id"
+                ),
+                (
+                    "fk_monetization_clicks_user", 
+                    "monetization_clicks", 
+                    "user_id", 
+                    user_table, 
+                    "id"
+                ),
+                (
+                    "fk_monetization_conversions_click", 
+                    "monetization_conversions", 
+                    "click_id", 
+                    "monetization_clicks", 
+                    "id"
+                ),
+                (
+                    "fk_monetization_earnings_link", 
+                    "monetization_earnings", 
+                    "link_id", 
+                    link_table, 
                     "id"
                 )
             ]
             
             for constraint_name, table, column, ref_table, ref_column in constraints:
                 try:
+                    # Quote table names that might be reserved keywords
+                    safe_table = f'"{table}"' if table.lower() in ["user", "order", "group", "limit"] else table
+                    safe_ref_table = f'"{ref_table}"' if ref_table.lower() in ["user", "order", "group", "limit"] else ref_table
+                    
                     conn.execute(text(f"""
                         DO $$
                         BEGIN
@@ -322,10 +436,10 @@ def add_foreign_key_constraints():
                                 SELECT 1 FROM pg_constraint 
                                 WHERE conname = '{constraint_name}'
                             ) THEN
-                                ALTER TABLE {table} 
+                                ALTER TABLE {safe_table} 
                                 ADD CONSTRAINT {constraint_name} 
                                 FOREIGN KEY ({column}) 
-                                REFERENCES {ref_table}({ref_column});
+                                REFERENCES {safe_ref_table}({ref_column});
                             END IF;
                         END$$;
                     """))
