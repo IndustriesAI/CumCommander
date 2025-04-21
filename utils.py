@@ -115,62 +115,210 @@ class RedTubeAPI:
     def search_videos(category=None, tags=None, page=1, count=20):
         """Search for videos on RedTube"""
         from config import Config
+        import requests
         
         logger.info(f"Searching RedTube videos: category={category}, page={page}, count={count}")
         
-        # Example implementation - in a real scenario, this would call the actual API
-        # For demo purposes, return dummy data
-        sample_videos = []
-        for i in range(count):
-            video_id = str(uuid.uuid4())[:8]
-            sample_videos.append({
-                'id': video_id,
-                'title': f"Sample Video {video_id}",
-                'duration': 120 + (i * 30),  # 2-10 minute videos
-                'url': f"https://example.com/video/{video_id}",
-                'thumbnail': f"https://via.placeholder.com/320x180.png?text=Video+{video_id}",
-                'category': category or "uncategorized",
-                'tags': tags or ["sample", "demo"],
-                'views': 1000 + (i * 100),
-                'rating': 4.5
-            })
+        # Build API URL
+        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Videos.searchVideos"
         
-        return {
-            'videos': sample_videos,
-            'count': len(sample_videos),
+        # Build parameters
+        params = {
+            'output': 'json',
+            'thumbsize': 'medium',
             'page': page,
-            'total_pages': 10
+            'count': count
         }
+        
+        if category:
+            params['category'] = category
+            
+        if tags:
+            if isinstance(tags, list):
+                params['tags[]'] = tags
+            else:
+                params['tags[]'] = [tags]
+        
+        try:
+            # Make API request
+            response = requests.get(api_url, params=params, timeout=10)
+            response.raise_for_status()  # Raise exception for 4XX/5XX responses
+            
+            data = response.json()
+            
+            # Check if videos exist in response
+            if not data or 'videos' not in data:
+                logger.error(f"No videos found in API response for category {category}")
+                return {'videos': [], 'count': 0, 'page': page, 'total_pages': 0}
+            
+            # Process videos
+            videos = []
+            for video_data in data['videos']:
+                video = video_data.get('video', {})
+                if not video:
+                    continue
+                
+                # Extract relevant data
+                videos.append({
+                    'id': video.get('video_id', ''),
+                    'title': video.get('title', ''),
+                    'duration': int(video.get('duration', '0')),
+                    'url': video.get('url', ''),
+                    'thumbnail': video.get('thumb', ''),
+                    'category': video.get('category', ''),
+                    'tags': video.get('tags', []),
+                    'views': int(video.get('views', '0')),
+                    'rating': float(video.get('rating', '0'))
+                })
+            
+            return {
+                'videos': videos,
+                'count': len(videos),
+                'page': page,
+                'total_pages': data.get('count', 1) // count + 1  # Estimate total pages
+            }
+            
+        except Exception as e:
+            logger.exception(f"Error fetching videos from RedTube API: {e}")
+            # Return empty result on error
+            return {'videos': [], 'count': 0, 'page': page, 'total_pages': 0}
     
     @staticmethod
     def get_video_details(video_id):
         """Get detailed information for a specific video"""
-        # Example implementation
-        return {
-            'id': video_id,
-            'title': f"Sample Video {video_id}",
-            'duration': 300,
-            'url': f"https://example.com/video/{video_id}",
-            'thumbnail': f"https://via.placeholder.com/320x180.png?text=Video+{video_id}",
-            'category': "uncategorized",
-            'tags': ["sample", "demo"],
-            'views': 1500,
-            'rating': 4.5
+        from config import Config
+        import requests
+        
+        logger.info(f"Fetching video details for ID {video_id}")
+        
+        # Build API URL
+        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Videos.getVideoById"
+        
+        # Build parameters
+        params = {
+            'video_id': video_id,
+            'output': 'json',
+            'thumbsize': 'medium'
         }
+        
+        try:
+            # Make API request
+            response = requests.get(api_url, params=params, timeout=10)
+            response.raise_for_status()  # Raise exception for 4XX/5XX responses
+            
+            data = response.json()
+            
+            # Check if video exists in response
+            if not data or 'video' not in data:
+                logger.error(f"Video {video_id} not found in API response")
+                return None
+            
+            video = data['video']
+            
+            # Extract relevant data
+            return {
+                'id': video.get('video_id', ''),
+                'title': video.get('title', ''),
+                'duration': int(video.get('duration', '0')),
+                'url': video.get('url', ''),
+                'thumbnail': video.get('thumb', ''),
+                'category': video.get('category', ''),
+                'tags': video.get('tags', []),
+                'views': int(video.get('views', '0')),
+                'rating': float(video.get('rating', '0'))
+            }
+            
+        except Exception as e:
+            logger.exception(f"Error fetching video details from RedTube API: {e}")
+            return None
     
     @staticmethod
     def get_categories():
         """Get available categories"""
         from config import Config
+        import requests
         
-        # Example implementation
-        return Config.DEFAULT_CATEGORIES
+        logger.info("Fetching categories from RedTube API")
+        
+        # Build API URL
+        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Categories.getCategoriesList"
+        
+        # Build parameters
+        params = {
+            'output': 'json'
+        }
+        
+        try:
+            # Make API request
+            response = requests.get(api_url, params=params, timeout=10)
+            response.raise_for_status()  # Raise exception for 4XX/5XX responses
+            
+            data = response.json()
+            
+            # Check if categories exist in response
+            if not data or 'categories' not in data:
+                logger.error("No categories found in API response")
+                return Config.DEFAULT_CATEGORIES
+            
+            # Extract category names
+            categories = []
+            for category in data['categories']:
+                if 'category' in category:
+                    categories.append(category['category'].lower())
+            
+            if not categories:
+                logger.warning("No categories found, using defaults")
+                return Config.DEFAULT_CATEGORIES
+                
+            return categories
+            
+        except Exception as e:
+            logger.exception(f"Error fetching categories from RedTube API: {e}")
+            return Config.DEFAULT_CATEGORIES
     
     @staticmethod
     def get_tags():
         """Get popular tags"""
-        # Example implementation
-        return ["amateur", "blonde", "brunette", "teen", "milf", "anal", "threesome"]
+        from config import Config
+        import requests
+        
+        logger.info("Fetching tags from RedTube API")
+        
+        # Build API URL
+        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Tags.getTagList"
+        
+        # Build parameters
+        params = {
+            'output': 'json'
+        }
+        
+        try:
+            # Make API request
+            response = requests.get(api_url, params=params, timeout=10)
+            response.raise_for_status()  # Raise exception for 4XX/5XX responses
+            
+            data = response.json()
+            
+            # Check if tags exist in response
+            if not data or 'tags' not in data:
+                logger.error("No tags found in API response")
+                return ["amateur", "blonde", "brunette", "teen", "milf", "anal", "threesome"]
+            
+            # Extract tag names
+            tags = []
+            for tag in data['tags']:
+                if 'tag' in tag and 'tag_name' in tag['tag']:
+                    tags.append(tag['tag']['tag_name'].lower())
+            
+            if not tags:
+                logger.warning("No tags found, using defaults")
+                return ["amateur", "blonde", "brunette", "teen", "milf", "anal", "threesome"]
+                
+            return tags
+            
+        except Exception as e:
+            logger.exception(f"Error fetching tags from RedTube API: {e}")
+            return ["amateur", "blonde", "brunette", "teen", "milf", "anal", "threesome"]
 
 class StreamTapeAPI:
     """Class for interacting with the StreamTape API"""
@@ -179,63 +327,137 @@ class StreamTapeAPI:
     def upload_video(video_url, name=None):
         """Upload a video to StreamTape from a URL"""
         from config import Config
+        import requests
         
         logger.info(f"Uploading video to StreamTape: {video_url}")
         
-        # Example implementation - in a real scenario, this would call the actual API
-        # For demo purposes, return dummy data
-        file_id = str(uuid.uuid4())[:10]
+        # Build API URL for remote upload
+        api_url = f"{Config.STREAMTAPE_BASE_URL}/remotedl/add"
         
-        return {
-            'status': 200,
-            'msg': 'OK',
-            'result': {
-                'id': file_id,
-                'name': name or f"video_{file_id}",
-                'size': 1024 * 1024 * 10,  # 10MB
-                'url': f"https://streamtape.com/v/{file_id}/{name or 'video.mp4'}"
-            }
+        # Set up parameters with authentication
+        params = {
+            'login': Config.STREAMTAPE_API_LOGIN,
+            'key': Config.STREAMTAPE_API_KEY,
+            'url': video_url
         }
+        
+        if name:
+            params['name'] = name
+        
+        try:
+            # Make API request
+            response = requests.get(api_url, params=params, timeout=30)
+            response.raise_for_status()  # Raise exception for 4XX/5XX responses
+            
+            data = response.json()
+            
+            # Check response status
+            if not data or data.get('status') != 200:
+                error_msg = data.get('msg', 'Unknown error') if data else 'Empty response'
+                logger.error(f"StreamTape upload failed: {error_msg}")
+                return None
+            
+            # Return the result
+            return data
+            
+        except Exception as e:
+            logger.exception(f"Error uploading video to StreamTape: {e}")
+            return None
     
     @staticmethod
     def get_upload_status(id):
         """Check the status of a remote upload"""
-        # Example implementation
-        return {
-            'status': 200,
-            'msg': 'OK',
-            'result': {
-                'id': id,
-                'progress': 100,
-                'completed': True
-            }
+        from config import Config
+        import requests
+        
+        logger.info(f"Checking upload status for ID: {id}")
+        
+        # Build API URL
+        api_url = f"{Config.STREAMTAPE_BASE_URL}/remotedl/status"
+        
+        # Set up parameters with authentication
+        params = {
+            'login': Config.STREAMTAPE_API_LOGIN,
+            'key': Config.STREAMTAPE_API_KEY,
+            'id': id
         }
+        
+        try:
+            # Make API request
+            response = requests.get(api_url, params=params, timeout=10)
+            response.raise_for_status()  # Raise exception for 4XX/5XX responses
+            
+            data = response.json()
+            
+            # Check response status
+            if not data or data.get('status') != 200:
+                error_msg = data.get('msg', 'Unknown error') if data else 'Empty response'
+                logger.error(f"StreamTape status check failed: {error_msg}")
+                return None
+            
+            # Return the result
+            return data
+            
+        except Exception as e:
+            logger.exception(f"Error checking upload status on StreamTape: {e}")
+            return None
     
     @staticmethod
     def get_video_details(file_id):
         """Get details for a specific video"""
-        # Example implementation
-        return {
-            'status': 200,
-            'msg': 'OK',
-            'result': {
-                'id': file_id,
-                'name': f"video_{file_id}",
-                'size': 1024 * 1024 * 10,  # 10MB
-                'url': f"https://streamtape.com/v/{file_id}/video.mp4"
-            }
+        from config import Config
+        import requests
+        
+        logger.info(f"Getting video details for file ID: {file_id}")
+        
+        # Build API URL
+        api_url = f"{Config.STREAMTAPE_BASE_URL}/file/info"
+        
+        # Set up parameters with authentication
+        params = {
+            'login': Config.STREAMTAPE_API_LOGIN,
+            'key': Config.STREAMTAPE_API_KEY,
+            'file': file_id
         }
+        
+        try:
+            # Make API request
+            response = requests.get(api_url, params=params, timeout=10)
+            response.raise_for_status()  # Raise exception for 4XX/5XX responses
+            
+            data = response.json()
+            
+            # Check response status
+            if not data or data.get('status') != 200:
+                error_msg = data.get('msg', 'Unknown error') if data else 'Empty response'
+                logger.error(f"StreamTape file info failed: {error_msg}")
+                return None
+            
+            # Return the result
+            return data
+            
+        except Exception as e:
+            logger.exception(f"Error getting video details from StreamTape: {e}")
+            return None
     
     @staticmethod
     def get_embed_code(file_id):
         """Get the embed code for a video"""
-        # Example implementation
+        from config import Config
+        
+        logger.info(f"Generating embed code for file ID: {file_id}")
+        
+        # StreamTape doesn't have a specific API for embed codes
+        # We can construct it based on their standard embed format
+        embed = f'<iframe src="https://streamtape.com/e/{file_id}/" width="100%" height="100%" frameborder="0" allowfullscreen></iframe>'
+        
+        # Return in the same format as their API responses for consistency
         return {
             'status': 200,
             'msg': 'OK',
             'result': {
                 'id': file_id,
-                'embed': f'<iframe src="https://streamtape.com/e/{file_id}/" width="100%" height="100%" frameborder="0" allowfullscreen></iframe>'
+                'embed': embed
             }
         }
 
