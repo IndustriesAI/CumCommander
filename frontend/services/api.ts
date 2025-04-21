@@ -1,44 +1,9 @@
+/**
+ * VibeStream API Service
+ */
 import axios from 'axios';
 
-// Base API URL
-const API_URL = '/api';
-
-// API Type Definitions
-export interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string;
-  is_active: boolean;
-  video_count?: number;
-  created_at: string;
-}
-
-export interface Video {
-  id: number;
-  source_id: string;
-  source_platform: string;
-  title: string;
-  duration: number;
-  source_url?: string;
-  thumbnail_url: string;
-  streamtape_url?: string;
-  streamtape_id?: string;
-  embed_code?: string;
-  category_id: number;
-  category?: Category;
-  tags?: string[];
-  views: number;
-  likes: number;
-  created_at: string;
-  processed_at?: string;
-  is_active: boolean;
-  is_featured: boolean;
-  is_trending: boolean;
-  seo_title?: string;
-  seo_description?: string;
-}
-
+// Define API response types
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;
@@ -47,204 +12,182 @@ export interface PaginatedResponse<T> {
   total_pages: number;
 }
 
-export interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  message?: string;
-  error?: string;
-}
-
-export interface LikeResponse {
-  success: boolean;
+export interface Video {
+  id: number;
+  title: string;
+  duration: number;
+  thumbnail_url: string;
+  category_id: number;
+  views: number;
   likes: number;
-  message?: string;
+  created_at: string;
+  is_featured: boolean;
+  is_trending: boolean;
 }
 
-// API Service Implementation
-const handleApiError = (error: any) => {
-  console.error('API Error:', error);
-  
-  if (error.response) {
-    // Server responded with error
-    const errorMessage = error.response.data?.error || error.response.data?.message || 'Server error';
-    throw new Error(errorMessage);
-  } else if (error.request) {
-    // Request made but no response
-    throw new Error('No response from server. Please check your connection.');
-  } else {
-    // Error setting up request
-    throw new Error(error.message || 'Request failed. Please try again.');
-  }
-};
+export interface VideoDetail extends Video {
+  source_id: string;
+  source_platform: string;
+  source_url?: string;
+  streamtape_url?: string;
+  streamtape_id?: string;
+  embed_code?: string;
+  seo_title?: string;
+  seo_description?: string;
+  tags: string[];
+}
 
-// Videos API
-export const videosApi = {
-  // Get videos with pagination and filtering
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  is_active: boolean;
+}
+
+// API service class
+class ApiService {
+  /**
+   * Get videos with pagination, filtering and sorting
+   */
   async getVideos(
     page = 1,
-    per_page = 20,
+    per_page = 12,
     category_id?: number,
     search?: string,
-    sort_by = 'created_at'
+    sort_by = 'newest'
   ): Promise<PaginatedResponse<Video>> {
     try {
-      const params: any = { page, per_page, sort_by };
+      // Build query parameters
+      const params: any = { page, per_page };
       if (category_id) params.category_id = category_id;
       if (search) params.search = search;
-
-      const response = await axios.get(`${API_URL}/videos`, { params });
-      return response.data;
+      if (sort_by) params.sort_by = sort_by;
+      
+      // Make API request
+      const response = await axios.get('/api/videos', { params });
+      return response.data.data as PaginatedResponse<Video>;
     } catch (error) {
-      handleApiError(error);
-      return {
-        items: [],
-        total: 0,
-        page: 1,
-        per_page: 20,
-        total_pages: 0
-      };
-    }
-  },
-
-  // Get trending videos
-  async getTrendingVideos(limit = 8): Promise<Video[]> {
-    try {
-      const response = await axios.get(`${API_URL}/trending`, { params: { limit } });
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
-      return [];
-    }
-  },
-
-  // Get newest videos
-  async getNewestVideos(limit = 8): Promise<Video[]> {
-    try {
-      const response = await axios.get(`${API_URL}/newest`, { params: { limit } });
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
-      return [];
-    }
-  },
-
-  // Get featured videos
-  async getFeaturedVideos(limit = 5): Promise<Video[]> {
-    try {
-      const response = await axios.get(`${API_URL}/featured`, { params: { limit } });
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
-      return [];
-    }
-  },
-
-  // Get a specific video
-  async getVideo(id: number): Promise<Video> {
-    try {
-      const response = await axios.get(`${API_URL}/videos/${id}`);
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
+      console.error('Error fetching videos:', error);
       throw error;
-    }
-  },
-
-  // Get related videos
-  async getRelatedVideos(videoId: number, limit = 8): Promise<Video[]> {
-    try {
-      const response = await axios.get(`${API_URL}/videos/${videoId}/related`, {
-        params: { limit }
-      });
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
-      return [];
-    }
-  },
-
-  // Like a video
-  async likeVideo(videoId: number): Promise<LikeResponse> {
-    try {
-      const response = await axios.post(`${API_URL}/videos/${videoId}/like`);
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
-      return { success: false, likes: 0, message: 'Failed to like video' };
     }
   }
-};
 
-// Categories API
-export const categoriesApi = {
-  // Get all categories
-  async getCategories(): Promise<Category[]> {
+  /**
+   * Get trending videos
+   */
+  async getTrendingVideos(limit = 8): Promise<Video[]> {
     try {
-      const response = await axios.get(`${API_URL}/categories`);
-      return response.data;
+      const response = await axios.get('/api/videos/trending', { params: { limit } });
+      return response.data.data as Video[];
     } catch (error) {
-      handleApiError(error);
-      return [];
-    }
-  },
-
-  // Get a specific category
-  async getCategory(slug: string): Promise<Category> {
-    try {
-      const response = await axios.get(`${API_URL}/categories/${slug}`);
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
+      console.error('Error fetching trending videos:', error);
       throw error;
     }
-  },
+  }
 
-  // Get videos in a category
+  /**
+   * Get featured videos
+   */
+  async getFeaturedVideos(limit = 5): Promise<Video[]> {
+    try {
+      const response = await axios.get('/api/videos/featured', { params: { limit } });
+      return response.data.data as Video[];
+    } catch (error) {
+      console.error('Error fetching featured videos:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get video details by ID
+   */
+  async getVideo(id: number): Promise<VideoDetail> {
+    try {
+      const response = await axios.get(`/api/videos/${id}`);
+      return response.data.data as VideoDetail;
+    } catch (error) {
+      console.error(`Error fetching video ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get related videos by ID
+   */
+  async getRelatedVideos(id: number, limit = 6): Promise<Video[]> {
+    try {
+      const response = await axios.get(`/api/videos/${id}/related`, { params: { limit } });
+      return response.data.data as Video[];
+    } catch (error) {
+      console.error(`Error fetching related videos for ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get all categories
+   */
+  async getCategories(): Promise<Category[]> {
+    try {
+      const response = await axios.get('/api/categories');
+      return response.data.data as Category[];
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get category by slug
+   */
+  async getCategory(slug: string): Promise<Category> {
+    try {
+      const response = await axios.get(`/api/categories/${slug}`);
+      return response.data.data as Category;
+    } catch (error) {
+      console.error(`Error fetching category ${slug}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get videos in category
+   */
   async getCategoryVideos(
     slug: string,
     page = 1,
-    per_page = 20
-  ): Promise<PaginatedResponse<Video>> {
+    per_page = 12
+  ): Promise<{ category: Category; data: PaginatedResponse<Video> }> {
     try {
-      const response = await axios.get(`${API_URL}/categories/${slug}/videos`, {
+      const response = await axios.get(`/api/categories/${slug}/videos`, {
         params: { page, per_page }
       });
-      return response.data;
-    } catch (error) {
-      handleApiError(error);
       return {
-        items: [],
-        total: 0,
-        page: 1,
-        per_page: 20,
-        total_pages: 0
+        category: response.data.category as Category,
+        data: response.data.data as PaginatedResponse<Video>
       };
+    } catch (error) {
+      console.error(`Error fetching videos for category ${slug}:`, error);
+      throw error;
     }
   }
-};
 
-// Search API
-export const searchApi = {
-  // Search videos
-  async searchVideos(
-    query: string,
-    page = 1,
-    per_page = 20
-  ): Promise<PaginatedResponse<Video>> {
+  /**
+   * Like a video
+   */
+  async likeVideo(videoId: number): Promise<{ likes: number }> {
     try {
-      const response = await axios.get(`${API_URL}/search`, {
-        params: { q: query, page, per_page }
-      });
-      return response.data;
+      const response = await axios.post(`/api/videos/${videoId}/like`);
+      return { likes: response.data.likes };
     } catch (error) {
-      handleApiError(error);
-      return {
-        items: [],
-        total: 0,
-        page: 1,
-        per_page: 20,
-        total_pages: 0
-      };
+      console.error(`Error liking video ${videoId}:`, error);
+      throw error;
     }
   }
-};
+}
+
+// Export singleton instance
+export const apiService = new ApiService();
+
+export default apiService;

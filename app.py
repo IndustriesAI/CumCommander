@@ -37,62 +37,221 @@ def load_user(user_id):
 # Create API blueprint
 api_bp = Blueprint('api', __name__)
 
+# Helper functions
+def video_to_dict(video):
+    """Convert Video model to dictionary"""
+    return {
+        "id": video.id,
+        "title": video.title,
+        "duration": video.duration,
+        "thumbnail_url": video.thumbnail_url,
+        "category_id": video.category_id,
+        "views": video.views,
+        "likes": video.likes,
+        "created_at": video.created_at.isoformat(),
+        "is_featured": video.is_featured,
+        "is_trending": video.is_trending
+    }
+
+def category_to_dict(category):
+    """Convert Category model to dictionary"""
+    return {
+        "id": category.id,
+        "name": category.name,
+        "slug": category.slug,
+        "description": category.description,
+        "is_active": category.is_active
+    }
+
 # API Routes
 @api_bp.route('/videos')
 def get_videos():
     """Get a list of videos with pagination and filtering"""
+    from models import Video
+    
     # Get query parameters
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 12, type=int)
+    category_id = request.args.get('category_id', type=int)
+    search = request.args.get('search', type=str)
     
-    # Dummy response for now
+    # Build query
+    query = Video.query.filter(Video.is_active == True)
+    
+    # Apply filters
+    if category_id:
+        query = query.filter(Video.category_id == category_id)
+    
+    if search:
+        search_term = f"%{search}%"
+        query = query.filter(Video.title.ilike(search_term))
+    
+    # Sort by newest first
+    query = query.order_by(Video.created_at.desc())
+    
+    # Paginate results
+    paginated_videos = query.paginate(page=page, per_page=per_page)
+    
+    # Return response
     return jsonify({
         "status": "ok",
         "data": {
-            "items": [
-                {
-                    "id": 1,
-                    "title": "Sample Video 1",
-                    "duration": 180,
-                    "thumbnail_url": "https://via.placeholder.com/640x360.png?text=Sample+Video+1",
-                    "category_id": 1,
-                    "views": 1250,
-                    "likes": 85,
-                    "created_at": "2025-04-01T12:00:00",
-                    "is_featured": True,
-                    "is_trending": True
-                },
-                {
-                    "id": 2,
-                    "title": "Sample Video 2",
-                    "duration": 240,
-                    "thumbnail_url": "https://via.placeholder.com/640x360.png?text=Sample+Video+2",
-                    "category_id": 2,
-                    "views": 980,
-                    "likes": 65,
-                    "created_at": "2025-04-02T14:30:00",
-                    "is_featured": False,
-                    "is_trending": False
-                }
-            ],
-            "total": 2,
+            "items": [video_to_dict(video) for video in paginated_videos.items],
+            "total": paginated_videos.total,
             "page": page,
             "per_page": per_page,
-            "total_pages": 1
+            "total_pages": paginated_videos.pages
         }
+    })
+
+@api_bp.route('/videos/trending')
+def get_trending_videos():
+    """Get trending videos"""
+    from models import Video
+    
+    limit = request.args.get('limit', 8, type=int)
+    trending_videos = Video.query.filter(
+        Video.is_active == True,
+        Video.is_trending == True
+    ).order_by(Video.views.desc()).limit(limit).all()
+    
+    return jsonify({
+        "status": "ok",
+        "data": [video_to_dict(video) for video in trending_videos]
+    })
+
+@api_bp.route('/videos/featured')
+def get_featured_videos():
+    """Get featured videos"""
+    from models import Video
+    
+    limit = request.args.get('limit', 5, type=int)
+    featured_videos = Video.query.filter(
+        Video.is_active == True,
+        Video.is_featured == True
+    ).order_by(Video.created_at.desc()).limit(limit).all()
+    
+    return jsonify({
+        "status": "ok",
+        "data": [video_to_dict(video) for video in featured_videos]
+    })
+
+@api_bp.route('/videos/<int:video_id>')
+def get_video(video_id):
+    """Get a specific video by ID"""
+    from models import Video
+    
+    video = Video.query.get_or_404(video_id)
+    
+    # Add detailed information
+    video_data = video_to_dict(video)
+    video_data.update({
+        "source_id": video.source_id,
+        "source_platform": video.source_platform,
+        "source_url": video.source_url,
+        "streamtape_url": video.streamtape_url,
+        "streamtape_id": video.streamtape_id,
+        "embed_code": video.embed_code,
+        "seo_title": video.seo_title,
+        "seo_description": video.seo_description,
+        "tags": video.tags
+    })
+    
+    return jsonify({
+        "status": "ok",
+        "data": video_data
+    })
+
+@api_bp.route('/videos/<int:video_id>/related')
+def get_related_videos(video_id):
+    """Get related videos"""
+    from models import Video
+    
+    # Get limit parameter
+    limit = request.args.get('limit', 6, type=int)
+    
+    # Get the video
+    video = Video.query.get_or_404(video_id)
+    
+    # Get videos with the same category
+    related_videos = Video.query.filter(
+        Video.is_active == True,
+        Video.category_id == video.category_id,
+        Video.id != video.id
+    ).order_by(Video.created_at.desc()).limit(limit).all()
+    
+    # If we don't have enough videos, get some more
+    if len(related_videos) < limit:
+        # Get IDs of videos we already have
+        existing_ids = [v.id for v in related_videos]
+        existing_ids.append(video_id)
+        
+        # Get additional videos
+        additional_videos = Video.query.filter(
+            Video.is_active == True,
+            ~Video.id.in_(existing_ids)
+        ).order_by(Video.created_at.desc()).limit(limit - len(related_videos)).all()
+        
+        related_videos.extend(additional_videos)
+    
+    return jsonify({
+        "status": "ok",
+        "data": [video_to_dict(video) for video in related_videos]
     })
 
 @api_bp.route('/categories')
 def get_categories():
     """Get list of categories"""
+    from models import Category
+    
+    # Get active categories
+    categories = Category.query.filter(Category.is_active == True).all()
+    
     return jsonify({
         "status": "ok",
-        "data": [
-            {"id": 1, "name": "Amateur", "slug": "amateur", "description": "Amateur videos", "is_active": True},
-            {"id": 2, "name": "Asian", "slug": "asian", "description": "Asian videos", "is_active": True},
-            {"id": 3, "name": "Blonde", "slug": "blonde", "description": "Blonde videos", "is_active": True},
-            {"id": 4, "name": "Brunette", "slug": "brunette", "description": "Brunette videos", "is_active": True}
-        ]
+        "data": [category_to_dict(category) for category in categories]
+    })
+
+@api_bp.route('/categories/<string:slug>')
+def get_category_by_slug(slug):
+    """Get a specific category by slug"""
+    from models import Category
+    
+    category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
+    
+    return jsonify({
+        "status": "ok",
+        "data": category_to_dict(category)
+    })
+
+@api_bp.route('/categories/<string:slug>/videos')
+def get_category_videos(slug):
+    """Get videos in a specific category"""
+    from models import Category, Video
+    
+    # Get query parameters
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 12, type=int)
+    
+    # Get category
+    category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
+    
+    # Get videos in category
+    paginated_videos = Video.query.filter(
+        Video.is_active == True,
+        Video.category_id == category.id
+    ).order_by(Video.created_at.desc()).paginate(page=page, per_page=per_page)
+    
+    return jsonify({
+        "status": "ok",
+        "category": category_to_dict(category),
+        "data": {
+            "items": [video_to_dict(video) for video in paginated_videos.items],
+            "total": paginated_videos.total,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": paginated_videos.pages
+        }
     })
 
 # Register blueprint

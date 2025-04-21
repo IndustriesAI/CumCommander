@@ -1,124 +1,135 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import videojs from 'video.js';
 import 'video.js/dist/video-js.css';
 import type Player from 'video.js/dist/types/player';
-import { Video } from '../../services/api';
+import { VideoDetail } from '../../services/api';
 
 interface VideoPlayerProps {
-  video: Video;
+  video: VideoDetail;
   onEnded?: () => void;
   autoplay?: boolean;
-  showControls?: boolean;
-  fluid?: boolean;
-  muted?: boolean;
+  className?: string;
 }
 
-const VideoPlayer: React.FC<VideoPlayerProps> = ({
-  video,
-  onEnded,
+export default function VideoPlayer({ 
+  video, 
+  onEnded, 
   autoplay = false,
-  showControls = true,
-  fluid = true,
-  muted = false,
-}) => {
-  const videoRef = useRef<HTMLDivElement>(null);
+  className = ''
+}: VideoPlayerProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerRef = useRef<Player | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     // Make sure Video.js player is only initialized once
     if (!playerRef.current) {
-      const videoElement = document.createElement('video-js');
-      videoElement.classList.add('vjs-big-play-centered');
-      videoElement.classList.add('vjs-theme-dark');
-      videoRef.current?.appendChild(videoElement);
+      // The Video.js player needs to be _inside_ the component
+      // because it automatically hooks up event listeners.
+      const videoElement = videoRef.current;
+      
+      if (!videoElement) return;
 
-      const player = playerRef.current = videojs(videoElement, {
-        controlBar: {
-          playToggle: true,
-          volumePanel: true,
-          currentTimeDisplay: true,
-          timeDivider: true,
-          durationDisplay: true,
-          progressControl: {
-            seekBar: true
-          },
-          fullscreenToggle: true,
-          pictureInPictureToggle: true,
-        },
-        poster: video.thumbnail_url,
-        controls: showControls,
-        autoplay: autoplay,
-        fluid: fluid,
+      playerRef.current = videojs(videoElement, {
+        controls: true,
+        fluid: true,
         preload: 'auto',
+        autoplay: autoplay,
+        playbackRates: [0.5, 1, 1.5, 2],
         responsive: true,
-        muted: muted,
-        playbackRates: [0.5, 1, 1.5, 2]
-      }, () => {
-        console.log('Player ready');
-
-        player.on('ended', () => {
-          if (onEnded) {
-            onEnded();
+        sources: [
+          {
+            src: video.streamtape_url || 'https://example.com/fallback-video.mp4',
+            type: 'video/mp4',
           }
-        });
-
-        player.on('error', (error) => {
-          console.error('Video player error:', error);
+        ],
+        poster: video.thumbnail_url
+      }, () => {
+        setIsLoading(false);
+        console.log('Player is ready');
+        
+        // You can handle player events here
+        playerRef.current?.on('ended', () => {
+          console.log('Video ended');
+          if (onEnded) onEnded();
         });
       });
     } else {
-      const player = playerRef.current;
-      player.autoplay(autoplay);
-      player.src(video.streamtape_url);
-      player.poster(video.thumbnail_url);
+      // If player is already initialized, update the source
+      playerRef.current.src([
+        {
+          src: video.streamtape_url || 'https://example.com/fallback-video.mp4',
+          type: 'video/mp4',
+        }
+      ]);
+      playerRef.current.poster(video.thumbnail_url);
     }
-  }, [video, autoplay, showControls, fluid, muted, onEnded]);
+  }, [video, onEnded, autoplay]);
 
-  // Set up sources when video prop changes
+  // Dispose the Video.js player when the component unmounts
   useEffect(() => {
     const player = playerRef.current;
-    if (player && video) {
-      // Setup video source and embed
-      if (video.streamtape_url) {
-        player.src({
-          src: video.streamtape_url,
-          type: 'video/mp4'
-        });
-        player.poster(video.thumbnail_url);
-      } else if (video.embed_code) {
-        // Handle embed code if needed
-        console.log('Using embed code for video playback');
-        // This would require a different approach, 
-        // possibly using an iframe with the embed code
-      }
-    }
-  }, [video]);
-
-  // Dispose player on unmount
-  useEffect(() => {
+    
     return () => {
-      if (playerRef.current) {
-        playerRef.current.dispose();
+      if (player) {
+        player.dispose();
         playerRef.current = null;
       }
     };
   }, []);
 
-  // For embedded content
-  if (video.embed_code && !video.streamtape_url) {
+  const handleError = (error: any) => {
+    console.error('Video playback error:', error);
+    setError('Error loading video. Please try again later.');
+    setIsLoading(false);
+  };
+
+  // If there's an embed code available, use that instead of video.js
+  if (video.embed_code) {
     return (
-      <div
-        className="aspect-video w-full"
+      <div 
+        className={`embed-container ${className}`}
         dangerouslySetInnerHTML={{ __html: video.embed_code }}
       />
     );
   }
 
+  // If we're using StreamTape and have a streamtape_id but no URL yet
+  if (video.source_platform === 'streamtape' && video.streamtape_id && !video.streamtape_url) {
+    return (
+      <div className={`bg-gray-800 aspect-video flex items-center justify-center ${className}`}>
+        <div className="text-center p-4">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-white mx-auto mb-4"></div>
+          <p>Processing video... Please check back later.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Normal video.js player
   return (
-    <div data-vjs-player className="w-full h-full">
-      <div ref={videoRef} className="w-full h-full" />
+    <div className={`video-container ${className}`}>
+      {error && (
+        <div className="bg-red-800 text-white p-3 mb-2 rounded">
+          {error}
+        </div>
+      )}
+      
+      {isLoading && (
+        <div className="absolute inset-0 flex items-center justify-center z-10 bg-black bg-opacity-70">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-white"></div>
+        </div>
+      )}
+      
+      <div data-vjs-player>
+        <video
+          ref={videoRef}
+          className="video-js vjs-big-play-centered vjs-theme-city"
+          playsInline
+          onError={handleError}
+        ></video>
+      </div>
     </div>
   );
-};
-
-export default VideoPlayer;
+}
