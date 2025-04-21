@@ -1,139 +1,142 @@
-import { GetServerSideProps } from 'next';
+import { useState, useEffect } from 'react';
 import Head from 'next/head';
-import { useState } from 'react';
-import Layout from '../components/layout/Layout';
+import Link from 'next/link';
+import { GetStaticProps, NextPage } from 'next';
+import { FaArrowRight } from 'react-icons/fa';
+import apiService, { Video, Category } from '../services/api';
 import VideoGrid from '../components/videos/VideoGrid';
-import CategoryList from '../components/categories/CategoryList';
-import FeaturedVideos from '../components/videos/FeaturedVideos';
-import { Video, Category, videosApi, categoriesApi } from '../services/api';
 
 interface HomePageProps {
-  trendingVideos: Video[];
-  newestVideos: Video[];
   featuredVideos: Video[];
+  trendingVideos: Video[];
   categories: Category[];
-  error?: string;
 }
 
-const HomePage = ({ 
-  trendingVideos, 
-  newestVideos, 
-  featuredVideos, 
-  categories, 
-  error 
-}: HomePageProps) => {
-  const [activeTab, setActiveTab] = useState<'trending' | 'newest'>('trending');
+const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, categories }) => {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   return (
-    <Layout>
+    <>
       <Head>
-        <title>VibeStream - Adult Content Aggregation Platform</title>
-        <meta name="description" content="Discover and enjoy curated adult content." />
+        <title>VibeStream - Watch Amazing Videos</title>
+        <meta name="description" content="Discover and watch the best videos on VibeStream" />
       </Head>
 
-      {/* Featured Videos Carousel */}
-      {featuredVideos && featuredVideos.length > 0 && (
-        <section className="mb-8">
-          <FeaturedVideos videos={featuredVideos} />
-        </section>
-      )}
-
-      <div className="container mx-auto px-4">
-        <div className="flex flex-col md:flex-row gap-8">
-          {/* Main Content */}
-          <div className="md:w-3/4">
-            {error ? (
-              <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
-                <p>{error}</p>
-              </div>
-            ) : (
-              <>
-                {/* Tabs for Trending/Newest */}
-                <div className="border-b border-gray-700 mb-6">
-                  <nav className="flex space-x-8">
-                    <button
-                      className={`py-3 px-1 font-medium text-sm border-b-2 ${
-                        activeTab === 'trending'
-                          ? 'border-blue-500 text-blue-500'
-                          : 'border-transparent text-gray-400 hover:text-gray-300'
-                      }`}
-                      onClick={() => setActiveTab('trending')}
-                    >
-                      Trending
-                    </button>
-                    <button
-                      className={`py-3 px-1 font-medium text-sm border-b-2 ${
-                        activeTab === 'newest'
-                          ? 'border-blue-500 text-blue-500'
-                          : 'border-transparent text-gray-400 hover:text-gray-300'
-                      }`}
-                      onClick={() => setActiveTab('newest')}
-                    >
-                      Newest
-                    </button>
-                  </nav>
-                </div>
-
-                {/* Video Grid */}
-                {activeTab === 'trending' && trendingVideos && trendingVideos.length > 0 && (
-                  <VideoGrid videos={trendingVideos} />
-                )}
-
-                {activeTab === 'newest' && newestVideos && newestVideos.length > 0 && (
-                  <VideoGrid videos={newestVideos} />
-                )}
-
-                {((activeTab === 'trending' && (!trendingVideos || trendingVideos.length === 0)) ||
-                  (activeTab === 'newest' && (!newestVideos || newestVideos.length === 0))) && (
-                  <div className="text-center py-12">
-                    <p className="text-gray-400">No videos found.</p>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* Sidebar */}
-          <div className="md:w-1/4">
-            <div className="bg-gray-800 rounded-lg p-4 mb-6">
-              <h2 className="text-xl font-bold mb-4">Categories</h2>
-              <CategoryList categories={categories} />
+      <main className="container mx-auto px-4 py-8">
+        {/* Hero Section */}
+        <section className="mb-12">
+          <div className="bg-gray-800 rounded-lg p-8 md:p-12">
+            <h1 className="text-3xl md:text-4xl font-bold mb-4">
+              Welcome to VibeStream
+            </h1>
+            <p className="text-xl text-gray-300 mb-6">
+              Discover and enjoy the best video content all in one place.
+            </p>
+            <div className="flex flex-wrap gap-4">
+              <Link href="/trending" legacyBehavior>
+                <a className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg font-medium transition-colors">
+                  Trending Videos
+                </a>
+              </Link>
+              <Link href="/categories" legacyBehavior>
+                <a className="bg-gray-700 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition-colors">
+                  Browse Categories
+                </a>
+              </Link>
             </div>
           </div>
-        </div>
-      </div>
-    </Layout>
+        </section>
+
+        {/* Featured Videos Section */}
+        {featuredVideos.length > 0 && (
+          <section className="mb-12">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold">Featured Videos</h2>
+              <Link href="/featured" legacyBehavior>
+                <a className="flex items-center text-blue-400 hover:text-blue-300 transition-colors">
+                  <span className="mr-2">View All</span>
+                  <FaArrowRight size={14} />
+                </a>
+              </Link>
+            </div>
+            <VideoGrid videos={featuredVideos} columns={4} />
+          </section>
+        )}
+
+        {/* Trending Videos Section */}
+        {trendingVideos.length > 0 && (
+          <section className="mb-12">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold">Trending Now</h2>
+              <Link href="/trending" legacyBehavior>
+                <a className="flex items-center text-blue-400 hover:text-blue-300 transition-colors">
+                  <span className="mr-2">View All</span>
+                  <FaArrowRight size={14} />
+                </a>
+              </Link>
+            </div>
+            <VideoGrid videos={trendingVideos} columns={4} />
+          </section>
+        )}
+
+        {/* Categories Section */}
+        <section className="mb-12">
+          <h2 className="text-2xl font-bold mb-6">Browse Categories</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            {categories.map(category => (
+              <Link 
+                key={category.id} 
+                href={`/categories/${category.slug}`}
+                legacyBehavior
+              >
+                <a className="bg-gray-800 hover:bg-gray-700 rounded-lg p-4 text-center transition-colors">
+                  <h3 className="font-medium mb-1">{category.name}</h3>
+                  <p className="text-sm text-gray-400 line-clamp-1">
+                    {category.description || 'Explore videos'}
+                  </p>
+                </a>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </main>
+    </>
   );
 };
 
-export const getServerSideProps: GetServerSideProps<HomePageProps> = async () => {
+export const getStaticProps: GetStaticProps = async () => {
   try {
-    // Fetch all required data in parallel
-    const [trendingVideos, newestVideos, featuredVideos, categories] = await Promise.all([
-      videosApi.getTrendingVideos(12),
-      videosApi.getNewestVideos(12),
-      videosApi.getFeaturedVideos(5),
-      categoriesApi.getCategories(),
+    // Fetch data in parallel
+    const [featuredVideos, trendingVideos, categories] = await Promise.all([
+      apiService.getFeaturedVideos(4),
+      apiService.getTrendingVideos(4),
+      apiService.getCategories()
     ]);
 
     return {
       props: {
-        trendingVideos,
-        newestVideos,
         featuredVideos,
-        categories,
+        trendingVideos,
+        categories
       },
+      // Revalidate every hour
+      revalidate: 3600
     };
   } catch (error) {
     console.error('Error fetching home page data:', error);
+    
+    // Return empty data on error
     return {
       props: {
-        trendingVideos: [],
-        newestVideos: [],
         featuredVideos: [],
-        categories: [],
-        error: 'Failed to load content. Please try again later.',
+        trendingVideos: [],
+        categories: []
       },
+      revalidate: 60 // Try again sooner if there was an error
     };
   }
 };
