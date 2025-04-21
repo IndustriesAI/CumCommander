@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - VibeStream Admin{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3"><i class="fas fa-tachometer-alt"></i> Dashboard</h1>
+        <div>
+            <button id="fetch-videos-btn" class="btn btn-success me-2">
+                <i class="fas fa-cloud-download-alt"></i> Fetch New Videos
+            </button>
+            <button id="process-queue-btn" class="btn btn-primary">
+                <i class="fas fa-play"></i> Process Queue
+            </button>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row">
+        <!-- Video Stats -->
+        <div class="col-md-3 mb-4">
+            <div class="card h-100 dashboard-card bg-dark border-primary">
+                <div class="card-body">
+                    <h5 class="card-title text-primary"><i class="fas fa-film"></i> Videos</h5>
+                    <div class="row mt-3">
+                        <div class="col-6 text-center">
+                            <div class="dashboard-stat" id="total-videos">{{ video_count }}</div>
+                            <div class="stat-label">Total</div>
+                        </div>
+                        <div class="col-6 text-center">
+                            <div class="dashboard-stat" id="active-videos">{{ active_videos }}</div>
+                            <div class="stat-label">Active</div>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-6 text-center">
+                            <div class="dashboard-stat" id="featured-videos">0</div>
+                            <div class="stat-label">Featured</div>
+                        </div>
+                        <div class="col-6 text-center">
+                            <div class="dashboard-stat" id="trending-videos">0</div>
+                            <div class="stat-label">Trending</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <a href="{{ url_for('admin.videos') }}" class="btn btn-primary btn-sm w-100">Manage Videos</a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Category Stats -->
+        <div class="col-md-3 mb-4">
+            <div class="card h-100 dashboard-card bg-dark border-success">
+                <div class="card-body">
+                    <h5 class="card-title text-success"><i class="fas fa-tags"></i> Categories</h5>
+                    <div class="row mt-3">
+                        <div class="col-6 text-center">
+                            <div class="dashboard-stat" id="total-categories">{{ category_count }}</div>
+                            <div class="stat-label">Total</div>
+                        </div>
+                        <div class="col-6 text-center">
+                            <div class="dashboard-stat" id="active-categories">0</div>
+                            <div class="stat-label">Active</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <a href="{{ url_for('admin.categories') }}" class="btn btn-success btn-sm w-100">Manage Categories</a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Queue Stats -->
+        <div class="col-md-6 mb-4">
+            <div class="card h-100 dashboard-card bg-dark border-warning">
+                <div class="card-body">
+                    <h5 class="card-title text-warning"><i class="fas fa-tasks"></i> Processing Queue</h5>
+                    <div class="row mt-3">
+                        <div class="col-3 text-center">
+                            <div class="dashboard-stat" id="total-queue">{{ queue_count }}</div>
+                            <div class="stat-label">Total</div>
+                        </div>
+                        <div class="col-3 text-center">
+                            <div class="dashboard-stat status-pending" id="pending-queue">{{ pending_queue }}</div>
+                            <div class="stat-label">Pending</div>
+                        </div>
+                        <div class="col-3 text-center">
+                            <div class="dashboard-stat status-processing" id="processing-queue">{{ processing_queue }}</div>
+                            <div class="stat-label">Processing</div>
+                        </div>
+                        <div class="col-3 text-center">
+                            <div class="dashboard-stat status-failed" id="failed-queue">{{ failed_queue }}</div>
+                            <div class="stat-label">Failed</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <a href="{{ url_for('admin.queue') }}" class="btn btn-warning btn-sm w-100">View Queue</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="row">
+        <!-- Queue Status Chart -->
+        <div class="col-md-6 mb-4">
+            <div class="card dashboard-card bg-dark border-info">
+                <div class="card-header bg-info text-white">
+                    <h5 class="mb-0"><i class="fas fa-chart-pie"></i> Queue Status</h5>
+                </div>
+                <div class="card-body">
+                    <div class="stats-chart">
+                        <canvas id="queue-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Top Categories Chart -->
+        <div class="col-md-6 mb-4">
+            <div class="card dashboard-card bg-dark border-purple">
+                <div class="card-header bg-purple text-white" style="background-color: #6f42c1;">
+                    <h5 class="mb-0"><i class="fas fa-chart-bar"></i> Top Categories</h5>
+                </div>
+                <div class="card-body">
+                    <div class="stats-chart">
+                        <canvas id="category-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Recent Videos -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card dashboard-card bg-dark border-secondary">
+                <div class="card-header bg-secondary text-white">
+                    <h5 class="mb-0"><i class="fas fa-clock"></i> Recent Videos</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Thumbnail</th>
+                                    <th>Title</th>
+                                    <th>Category</th>
+                                    <th>Source</th>
+                                    <th>Added</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recent-videos-table">
+                                <tr>
+                                    <td colspan="7" class="text-center">Loading recent videos...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <a href="{{ url_for('admin.videos') }}" class="btn btn-secondary btn-sm">View All Videos</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

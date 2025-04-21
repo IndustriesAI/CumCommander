@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block title %}Statistics - VibeStream Admin{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3"><i class="fas fa-chart-bar"></i> Statistics</h1>
+        <div>
+            <button id="refresh-stats-btn" class="btn btn-primary">
+                <i class="fas fa-sync-alt"></i> Refresh Stats
+            </button>
+        </div>
+    </div>
+
+    <!-- Stats Overview -->
+    <div class="row">
+        <div class="col-md-3 mb-4">
+            <div class="card text-white bg-primary">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Total Videos</h6>
+                            <h2 class="card-text" id="total-videos-stat">0</h2>
+                        </div>
+                        <i class="fas fa-film fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-4">
+            <div class="card text-white bg-success">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Total Views</h6>
+                            <h2 class="card-text" id="total-views-stat">0</h2>
+                        </div>
+                        <i class="fas fa-eye fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-4">
+            <div class="card text-white bg-info">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Total Likes</h6>
+                            <h2 class="card-text" id="total-likes-stat">0</h2>
+                        </div>
+                        <i class="fas fa-thumbs-up fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-4">
+            <div class="card text-white bg-warning">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Avg. Views Per Video</h6>
+                            <h2 class="card-text" id="avg-views-stat">0</h2>
+                        </div>
+                        <i class="fas fa-chart-line fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="row">
+        <!-- Videos by Category Chart -->
+        <div class="col-md-6 mb-4">
+            <div class="card bg-dark h-100">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-chart-pie"></i> Videos by Category</h5>
+                </div>
+                <div class="card-body">
+                    <div class="stats-chart">
+                        <canvas id="category-distribution-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Views by Category Chart -->
+        <div class="col-md-6 mb-4">
+            <div class="card bg-dark h-100">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-chart-bar"></i> Views by Category</h5>
+                </div>
+                <div class="card-body">
+                    <div class="stats-chart">
+                        <canvas id="category-views-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- More Stats -->
+    <div class="row">
+        <!-- Top Videos -->
+        <div class="col-md-6 mb-4">
+            <div class="card bg-dark">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-trophy"></i> Top Videos by Views</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Title</th>
+                                    <th>Category</th>
+                                    <th>Views</th>
+                                    <th>Likes</th>
+                                </tr>
+                            </thead>
+                            <tbody id="top-videos-table">
+                                <tr>
+                                    <td colspan="4" class="text-center">Loading top videos...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Processing Stats -->
+        <div class="col-md-6 mb-4">
+            <div class="card bg-dark">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-server"></i> Processing Statistics</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="card bg-dark border-secondary">
+                                <div class="card-body">
+                                    <h6 class="card-title">Total Processed</h6>
+                                    <h3 class="card-text" id="total-processed-stat">0</h3>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="card bg-dark border-secondary">
+                                <div class="card-body">
+                                    <h6 class="card-title">Success Rate</h6>
+                                    <h3 class="card-text" id="success-rate-stat">0%</h3>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stats-chart mt-3">
+                        <canvas id="processing-stats-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/stats.js') }}"></script>
+{% endblock %}
