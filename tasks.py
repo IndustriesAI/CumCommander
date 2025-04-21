@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timedelta
 from utils import process_video_queue, fetch_new_videos
 from models import Setting
+from app import app  # Import the Flask app
 
 logger = logging.getLogger(__name__)
 
@@ -14,9 +15,18 @@ def run_scheduler():
     # Initialize the scheduler
     schedule.clear()
     
-    # Schedule tasks
-    schedule.every(15).minutes.do(fetch_new_videos)
-    schedule.every(5).minutes.do(process_video_queue)
+    # Create wrapper functions that use application context
+    def fetch_videos_with_context():
+        with app.app_context():
+            fetch_new_videos()
+    
+    def process_queue_with_context():
+        with app.app_context():
+            process_video_queue()
+    
+    # Schedule tasks with context wrappers
+    schedule.every(15).minutes.do(fetch_videos_with_context)
+    schedule.every(5).minutes.do(process_queue_with_context)
     
     logger.info("Scheduler started")
     
