@@ -1,71 +1,136 @@
-import { useEffect, useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FiX } from 'react-icons/fi';
 
 interface VideoAdProps {
   onClose: () => void;
-  duration?: number;
+  duration?: number; // Duration in seconds
+  videoSrc?: string;
+  link?: string;
+  skippable?: boolean;
+  skipDelay?: number; // Time in seconds before ad can be skipped
 }
 
-const VideoAd = ({ onClose, duration = 15 }: VideoAdProps) => {
+const VideoAd: React.FC<VideoAdProps> = ({
+  onClose,
+  duration = 15,
+  videoSrc = '/videos/sample-ad.mp4',
+  link = 'https://example.com/ad-link',
+  skippable = true,
+  skipDelay = 5
+}) => {
   const [timeLeft, setTimeLeft] = useState(duration);
-  const [canSkip, setCanSkip] = useState(false);
+  const [canSkip, setCanSkip] = useState(!skippable ? false : skipDelay === 0);
+  const [skippableIn, setSkippableIn] = useState(skipDelay);
   const videoRef = useRef<HTMLVideoElement>(null);
-  
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const skipTimerRef = useRef<NodeJS.Timeout | null>(null);
+
   useEffect(() => {
-    // Allow skipping after 5 seconds
-    const skipTimer = setTimeout(() => {
-      setCanSkip(true);
-    }, 5000);
-    
-    // Auto-close after duration
-    if (timeLeft <= 0) {
-      onClose();
-      return;
+    // Initialize video
+    if (videoRef.current) {
+      videoRef.current.volume = 0.5;
+      videoRef.current.play().catch(err => console.error("Could not autoplay ad:", err));
     }
     
-    const timer = setTimeout(() => {
-      setTimeLeft(timeLeft - 1);
+    // Start countdown for total ad duration
+    timerRef.current = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timerRef.current!);
+          onClose();
+          return 0;
+        }
+        return prev - 1;
+      });
     }, 1000);
     
+    // Start countdown for skip delay if skippable
+    if (skippable && skipDelay > 0) {
+      skipTimerRef.current = setInterval(() => {
+        setSkippableIn((prev) => {
+          if (prev <= 1) {
+            setCanSkip(true);
+            clearInterval(skipTimerRef.current!);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    
+    // Clean up timers
     return () => {
-      clearTimeout(timer);
-      clearTimeout(skipTimer);
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (skipTimerRef.current) clearInterval(skipTimerRef.current);
     };
-  }, [timeLeft, onClose]);
+  }, [onClose, skippable, skipDelay]);
+  
+  const handleAdClick = () => {
+    // Track ad click
+    console.log('Video ad clicked');
+    // Open ad link in new tab
+    window.open(link, '_blank');
+  };
+  
+  const handleSkip = () => {
+    if (canSkip) {
+      onClose();
+    }
+  };
   
   return (
-    <div className="absolute inset-0 bg-black z-10 flex items-center justify-center">
-      {/* Sample video ad */}
+    <div className="relative">
+      {/* Video Ad */}
       <video 
         ref={videoRef}
-        className="w-full h-full"
-        autoPlay
-        muted
+        className="w-full"
+        onClick={handleAdClick}
+        controls={false}
         playsInline
-        onEnded={onClose}
-        src="/static/ads/sample-ad.mp4" // This would be a real ad video URL
-        poster="/static/ads/ad-poster.jpg" // This would be a real ad poster
-      />
+        muted={false}
+      >
+        <source src={videoSrc} type="video/mp4" />
+        Your browser does not support the video tag.
+      </video>
       
-      <div className="absolute top-4 right-4 flex items-center space-x-2">
-        <div className="bg-black bg-opacity-70 text-white text-sm px-3 py-1 rounded-full">
-          Ad: {timeLeft}s
-        </div>
-        
-        {canSkip && (
-          <button 
-            onClick={onClose}
-            className="bg-black bg-opacity-70 text-white flex items-center space-x-1 px-3 py-1 rounded-full hover:bg-opacity-90"
-          >
-            <span>Skip</span>
-            <FiX size={16} />
-          </button>
-        )}
+      {/* Skip Button */}
+      {skippable && (
+        <button
+          onClick={handleSkip}
+          disabled={!canSkip}
+          className={`absolute bottom-4 right-4 bg-black/60 text-white rounded-md px-3 py-1.5 flex items-center transition ${
+            canSkip 
+              ? 'hover:bg-red-600' 
+              : 'opacity-70 cursor-not-allowed'
+          }`}
+        >
+          {canSkip ? (
+            <>
+              <span className="mr-1 font-medium">Skip Ad</span>
+              <FiX size={16} />
+            </>
+          ) : (
+            <span className="font-medium">Skip in {skippableIn}s</span>
+          )}
+        </button>
+      )}
+      
+      {/* Ad Timer */}
+      <div className="absolute top-4 right-4 bg-black/60 text-white text-xs px-2 py-1 rounded">
+        Ad {timeLeft}s
       </div>
       
-      {/* Ad attribution */}
-      <div className="absolute bottom-4 left-4 bg-black bg-opacity-70 text-white text-xs px-2 py-1 rounded">
-        Ad by VibeStream Partner
+      {/* Attribution */}
+      <div className="absolute top-4 left-4 bg-black/60 text-white text-xs px-2 py-1 rounded">
+        Advertisement
+      </div>
+      
+      {/* Progress Bar */}
+      <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/30">
+        <div 
+          className="h-full bg-red-600" 
+          style={{ width: `${(1 - timeLeft / duration) * 100}%` }}
+        ></div>
       </div>
     </div>
   );

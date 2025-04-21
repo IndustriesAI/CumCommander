@@ -1,79 +1,103 @@
-import { useEffect, useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FiX } from 'react-icons/fi';
 
 interface InterstitialAdProps {
   onClose: () => void;
-  duration?: number;
+  duration?: number; // Duration in seconds
+  link?: string;
+  imageSrc?: string;
 }
 
-const InterstitialAd = ({ onClose, duration = 5 }: InterstitialAdProps) => {
+const InterstitialAd: React.FC<InterstitialAdProps> = ({
+  onClose,
+  duration = 5,
+  link = 'https://example.com/ad-link',
+  imageSrc = '/images/ad-placeholder.jpg'
+}) => {
   const [timeLeft, setTimeLeft] = useState(duration);
+  const [canSkip, setCanSkip] = useState(false);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
   
   useEffect(() => {
-    if (timeLeft <= 0) {
-      onClose();
-      return;
-    }
-    
-    const timer = setTimeout(() => {
-      setTimeLeft(timeLeft - 1);
+    // Start countdown
+    timerRef.current = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          // Allow skipping when timer reaches 0
+          setCanSkip(true);
+          clearInterval(timerRef.current!);
+          return 0;
+        }
+        return prev - 1;
+      });
     }, 1000);
     
-    return () => clearTimeout(timer);
-  }, [timeLeft, onClose]);
+    // Clean up timer
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+    };
+  }, []);
+  
+  const handleAdClick = () => {
+    // Track ad click
+    console.log('Ad clicked');
+    // Open ad link in new tab
+    window.open(link, '_blank');
+  };
+  
+  const handleSkip = () => {
+    if (canSkip) {
+      onClose();
+    }
+  };
   
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-80">
-      <div className="relative bg-white dark:bg-dark-card rounded-lg shadow-xl p-6 max-w-lg w-full mx-4">
-        <button 
-          onClick={onClose}
-          className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+    <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+      <div className="relative bg-white dark:bg-dark-card rounded-lg shadow-lg max-w-2xl w-full overflow-hidden">
+        {/* Ad Content */}
+        <div 
+          className="cursor-pointer" 
+          onClick={handleAdClick}
+          role="button"
+          aria-label="Advertisement"
         >
-          <FiX size={24} />
+          <img 
+            src={imageSrc} 
+            alt="Advertisement" 
+            className="w-full aspect-video object-cover"
+          />
+          
+          <div className="p-4">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
+              Special Offer
+            </h3>
+            <p className="text-gray-600 dark:text-gray-300">
+              Click to learn more about our sponsor's exclusive deals.
+            </p>
+          </div>
+        </div>
+        
+        {/* Skip Button */}
+        <button
+          onClick={handleSkip}
+          disabled={!canSkip}
+          className={`absolute top-4 right-4 bg-black/50 text-white rounded-full p-2 flex items-center transition ${
+            canSkip 
+              ? 'hover:bg-red-600' 
+              : 'opacity-60 cursor-not-allowed'
+          }`}
+        >
+          <FiX size={20} />
+          {!canSkip && (
+            <span className="ml-1 text-sm font-medium">{timeLeft}s</span>
+          )}
         </button>
         
-        <div className="text-center">
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
-            Special Offer
-          </h3>
-          
-          <div className="bg-red-600 text-white rounded-lg p-4 mb-4">
-            <p className="font-bold text-lg mb-2">Are you looking for more?</p>
-            <p>Check out our premium partners for exclusive content!</p>
-          </div>
-          
-          <div className="grid grid-cols-2 gap-4 mb-6">
-            <a 
-              href="#partner1" 
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded"
-              onClick={(e) => {
-                e.preventDefault();
-                // Analytics tracking would go here
-                window.open('#partner1', '_blank');
-              }}
-            >
-              Partner Site 1
-            </a>
-            <a 
-              href="#partner2" 
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-purple-600 hover:bg-purple-700 text-white py-2 px-4 rounded"
-              onClick={(e) => {
-                e.preventDefault();
-                // Analytics tracking would go here
-                window.open('#partner2', '_blank');
-              }}
-            >
-              Partner Site 2
-            </a>
-          </div>
-          
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Ad closes in <span className="font-bold">{timeLeft}</span> seconds
-          </p>
+        {/* Attribution */}
+        <div className="absolute top-2 left-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
+          Ad
         </div>
       </div>
     </div>

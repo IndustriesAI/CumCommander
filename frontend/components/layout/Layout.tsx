@@ -1,51 +1,72 @@
-import React, { ReactNode } from 'react';
+import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import Header from './Header';
 import Footer from './Footer';
+import { Category } from '../../services/api';
 
 interface LayoutProps {
-  children: ReactNode;
+  children: React.ReactNode;
   title?: string;
   description?: string;
-  keywords?: string;
-  ogImage?: string;
+  categories?: Category[];
 }
 
 const Layout: React.FC<LayoutProps> = ({
   children,
-  title = 'VibeStream - Premium Adult Video Platform',
-  description = 'Watch HD adult videos on VibeStream. Our curated collection features the best adult content from around the web in one convenient location.',
-  keywords = 'adult videos, porn, xxx, streaming, hd videos',
-  ogImage = '/images/og-image.jpg'
+  title = 'VibeStream - Premium Video Content',
+  description = 'Discover and enjoy premium video content from around the world.',
+  categories = []
 }) => {
+  // Dark mode state
+  const [isDarkMode, setIsDarkMode] = useState(false);
+  
+  // Initialize dark mode from localStorage on client side
+  useEffect(() => {
+    const savedDarkMode = localStorage.getItem('darkMode');
+    const prefersDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    
+    if (savedDarkMode !== null) {
+      setIsDarkMode(savedDarkMode === 'true');
+    } else if (prefersDarkMode) {
+      setIsDarkMode(true);
+    }
+  }, []);
+  
+  // Toggle dark mode and save preference
+  const toggleDarkMode = () => {
+    const newDarkMode = !isDarkMode;
+    setIsDarkMode(newDarkMode);
+    localStorage.setItem('darkMode', newDarkMode.toString());
+  };
+  
+  // Update document class for dark mode
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDarkMode]);
+  
   return (
     <>
       <Head>
         <title>{title}</title>
         <meta name="description" content={description} />
-        <meta name="keywords" content={keywords} />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        
-        {/* Open Graph */}
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" href="/favicon.ico" />
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
-        <meta property="og:image" content={ogImage} />
         <meta property="og:type" content="website" />
-        
-        {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={title} />
         <meta name="twitter:description" content={description} />
-        <meta name="twitter:image" content={ogImage} />
-        
-        {/* Favicon */}
-        <link rel="icon" href="/favicon.ico" />
       </Head>
       
-      <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-dark-bg text-gray-900 dark:text-gray-100">
-        <Header />
+      <div className="flex flex-col min-h-screen bg-gray-100 dark:bg-dark-bg text-gray-900 dark:text-white">
+        <Header categories={categories} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} />
         
-        <main className="flex-grow container mx-auto px-4 py-6 md:py-8">
+        <main className="flex-grow">
           {children}
         </main>
         
