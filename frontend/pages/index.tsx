@@ -1,144 +1,168 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { GetServerSideProps } from 'next';
+import Link from 'next/link';
 import Layout from '../components/layout/Layout';
 import VideoGrid from '../components/videos/VideoGrid';
-import { Category, Video, categoriesApi, videosApi } from '../services/api';
-import Link from 'next/link';
+import { 
+  Category, 
+  Video, 
+  PaginatedResponse, 
+  categoriesApi, 
+  videosApi 
+} from '../services/api';
 import { FiChevronRight } from 'react-icons/fi';
 
 interface HomePageProps {
-  categories?: Category[];
-  featuredVideos?: Video[];
-  trendingVideos?: Video[];
-  newestVideos?: Video[];
-  initialIsLoading?: boolean;
+  featuredVideos: Video[];
+  trendingVideos: Video[];
+  newestVideos: Video[];
+  categories: Category[];
+  error?: string;
 }
 
-export const getServerSideProps: GetServerSideProps = async () => {
-  // Try to fetch data on the server side
+export const getServerSideProps: GetServerSideProps<HomePageProps> = async () => {
   try {
-    const [categories, featuredVideos, trendingVideos, newestVideos] = await Promise.all([
+    // Fetch all data in parallel
+    const [featuredResponse, trendingResponse, newestResponse, categories] = await Promise.all([
+      videosApi.getFeaturedVideos(1, 8),
+      videosApi.getTrendingVideos(1, 8),
+      videosApi.getNewestVideos(1, 12),
       categoriesApi.getCategories(),
-      videosApi.getFeaturedVideos(),
-      videosApi.getTrendingVideos(1, 6),
-      videosApi.getNewestVideos(1, 6),
     ]);
 
     return {
       props: {
+        featuredVideos: featuredResponse.items,
+        trendingVideos: trendingResponse.items,
+        newestVideos: newestResponse.items,
         categories,
-        featuredVideos,
-        trendingVideos: trendingVideos.items,
-        newestVideos: newestVideos.items,
-        initialIsLoading: false,
       },
     };
   } catch (error) {
-    console.error('Error fetching initial data:', error);
-    // Return empty props if server-side fetching fails
+    console.error('Error fetching homepage data:', error);
     return {
       props: {
-        initialIsLoading: true,
+        featuredVideos: [],
+        trendingVideos: [],
+        newestVideos: [],
+        categories: [],
+        error: 'Failed to load homepage data. Please try again later.',
       },
     };
   }
 };
 
 const HomePage: React.FC<HomePageProps> = ({
-  categories: initialCategories,
-  featuredVideos: initialFeaturedVideos,
-  trendingVideos: initialTrendingVideos,
-  newestVideos: initialNewestVideos,
-  initialIsLoading = false,
+  featuredVideos,
+  trendingVideos,
+  newestVideos,
+  categories,
+  error,
 }) => {
-  const [featuredVideos, setFeaturedVideos] = useState<Video[]>(initialFeaturedVideos || []);
-  const [trendingVideos, setTrendingVideos] = useState<Video[]>(initialTrendingVideos || []);
-  const [newestVideos, setNewestVideos] = useState<Video[]>(initialNewestVideos || []);
-  const [isLoading, setIsLoading] = useState<boolean>(initialIsLoading);
-  const [error, setError] = useState<string | null>(null);
-
-  // Fetch data client-side if server-side fetching failed
-  useEffect(() => {
-    if (initialIsLoading) {
-      const fetchData = async () => {
-        setIsLoading(true);
-        setError(null);
-
-        try {
-          const [featuredRes, trendingRes, newestRes] = await Promise.all([
-            videosApi.getFeaturedVideos(),
-            videosApi.getTrendingVideos(1, 6),
-            videosApi.getNewestVideos(1, 6),
-          ]);
-
-          setFeaturedVideos(featuredRes);
-          setTrendingVideos(trendingRes.items);
-          setNewestVideos(newestRes.items);
-        } catch (err) {
-          console.error('Error fetching data:', err);
-          setError('Failed to load content. Please try again later.');
-        } finally {
-          setIsLoading(false);
-        }
-      };
-
-      fetchData();
-    }
-  }, [initialIsLoading]);
-
-  const renderSectionHeader = (title: string, linkHref: string, linkText: string = 'View All') => (
-    <div className="flex items-center justify-between mb-4">
-      <h2 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">{title}</h2>
-      <Link
-        href={linkHref}
-        className="text-sm text-red-600 dark:text-red-400 hover:underline flex items-center"
-      >
-        {linkText}
-        <FiChevronRight className="ml-1" size={16} />
-      </Link>
-    </div>
+  const [isLoading, setIsLoading] = useState(false);
+  
+  // Section component for code reuse
+  const Section = ({ 
+    title, 
+    videos, 
+    viewAllLink, 
+    columns = 4,
+    size = 'medium'
+  }: { 
+    title: string; 
+    videos: Video[]; 
+    viewAllLink: string;
+    columns?: 2 | 3 | 4 | 5;
+    size?: 'small' | 'medium' | 'large';
+  }) => (
+    <section className="mb-12">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">
+          {title}
+        </h2>
+        <Link 
+          href={viewAllLink}
+          className="flex items-center text-red-600 dark:text-red-500 hover:underline"
+        >
+          View All <FiChevronRight className="ml-1" />
+        </Link>
+      </div>
+      
+      <VideoGrid 
+        videos={videos}
+        isLoading={isLoading}
+        columns={columns}
+        size={size}
+        emptyMessage={`No ${title.toLowerCase()} videos available.`}
+      />
+    </section>
   );
-
+  
   return (
-    <Layout title="VibeStream - Premium Video Content" categories={initialCategories}>
-      <div className="container mx-auto px-4 py-6">
-        {/* Featured Videos */}
-        <section className="mb-12">
-          {renderSectionHeader('Featured Videos', '/featured')}
-          <VideoGrid
-            videos={featuredVideos}
-            isLoading={isLoading}
-            error={error}
+    <Layout title="VibeStream - Discover Amazing Videos" categories={categories}>
+      <div className="container mx-auto px-4 py-8">
+        {error && (
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-8">
+            <p>{error}</p>
+          </div>
+        )}
+        
+        {/* Featured Videos Section */}
+        {featuredVideos.length > 0 && (
+          <Section 
+            title="Featured Videos" 
+            videos={featuredVideos} 
+            viewAllLink="/trending" 
             columns={4}
-            size="medium"
-            emptyMessage="No featured videos available"
+            size="large"
           />
-        </section>
-
-        {/* Trending Videos */}
+        )}
+        
+        {/* Trending Videos Section */}
+        <Section 
+          title="Trending Videos" 
+          videos={trendingVideos} 
+          viewAllLink="/trending" 
+          columns={4}
+        />
+        
+        {/* Newest Videos Section */}
+        <Section 
+          title="Newest Videos" 
+          videos={newestVideos} 
+          viewAllLink="/newest" 
+          columns={4}
+        />
+        
+        {/* Categories Section */}
         <section className="mb-12">
-          {renderSectionHeader('Trending Now', '/trending')}
-          <VideoGrid
-            videos={trendingVideos}
-            isLoading={isLoading}
-            error={error}
-            columns={3}
-            size="medium"
-            emptyMessage="No trending videos available"
-          />
-        </section>
-
-        {/* Newest Videos */}
-        <section className="mb-12">
-          {renderSectionHeader('Newest Videos', '/newest')}
-          <VideoGrid
-            videos={newestVideos}
-            isLoading={isLoading}
-            error={error}
-            columns={3}
-            size="medium"
-            emptyMessage="No new videos available"
-          />
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">
+              Popular Categories
+            </h2>
+            <Link 
+              href="/categories"
+              className="flex items-center text-red-600 dark:text-red-500 hover:underline"
+            >
+              View All <FiChevronRight className="ml-1" />
+            </Link>
+          </div>
+          
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {categories.slice(0, 8).map(category => (
+              <Link
+                key={category.id}
+                href={`/categories/${category.slug}`}
+                className="bg-gray-200 dark:bg-gray-800 rounded-md overflow-hidden transition-transform hover:scale-[1.02]"
+              >
+                <div className="p-4 text-center">
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-white">
+                    {category.name}
+                  </h3>
+                </div>
+              </Link>
+            ))}
+          </div>
         </section>
       </div>
     </Layout>
