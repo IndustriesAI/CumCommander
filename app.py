@@ -2,31 +2,50 @@
 VibeStream - Flask Application
 """
 import os
+import logging
+from urllib.parse import urlparse
 from flask import Flask, Blueprint, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
 from flask_login import LoginManager
-import logging
+from sqlalchemy.exc import OperationalError
+
+# Create extensions first (without binding to app)
+db = SQLAlchemy()
+migrate = Migrate()
+login_manager = LoginManager()
+login_manager.login_view = "auth.login"
 
 # Create and configure the app
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-key-for-vibestream")
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL")
+
+# PostgreSQL configuration
+database_url = os.environ.get("DATABASE_URL")
+app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
     "pool_recycle": 300,
     "pool_pre_ping": True,
+    "pool_size": 10,
+    "max_overflow": 20,
 }
 
-# Initialize extensions
-db = SQLAlchemy(app)
-login_manager = LoginManager(app)
-login_manager.login_view = "auth.login"
+# Initialize extensions with app
+db.init_app(app)
+migrate.init_app(app, db)
+login_manager.init_app(app)
 
 # Configure logging
 logging.basicConfig(
     level=logging.DEBUG,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
+logger = logging.getLogger(__name__)
+
+# Log database connection info (without credentials)
+db_url = urlparse(database_url)
+logger.info(f"Database configured to connect to: {db_url.scheme}://{db_url.hostname}")
 
 # Define user loader function
 @login_manager.user_loader
@@ -265,9 +284,9 @@ def home():
         "message": "VibeStream API is running"
     })
 
-# Create database tables
-with app.app_context():
-    db.create_all()
+# Note: Using Flask-Migrate for database migrations
+# Tables will be created through the migration process
+# Run 'flask db init', 'flask db migrate', and 'flask db upgrade' to manage the database
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)

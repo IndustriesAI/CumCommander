@@ -1,12 +1,16 @@
 """
 VibeStream - Database Models
 """
-from app import db
 from datetime import datetime
-from flask_login import UserMixin
 import json
 import logging
-from sqlalchemy.dialects.postgresql import JSON
+import uuid
+from flask_login import UserMixin
+from sqlalchemy.dialects.postgresql import JSON, UUID, JSONB
+from sqlalchemy.ext.mutable import MutableDict, MutableList
+from sqlalchemy import event
+
+from app import db
 
 # User model
 class User(db.Model, UserMixin):
@@ -51,24 +55,24 @@ class Video(db.Model):
     __tablename__ = "videos"
     
     id = db.Column(db.Integer, primary_key=True)
-    source_id = db.Column(db.String(50), unique=True, nullable=False)
-    source_platform = db.Column(db.String(20), nullable=False)
+    source_id = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    source_platform = db.Column(db.String(20), nullable=False, index=True)
     title = db.Column(db.String(256), nullable=False)
     duration = db.Column(db.Integer, nullable=False)
     source_url = db.Column(db.String(512), nullable=True)
     thumbnail_url = db.Column(db.String(512), nullable=False)
     streamtape_url = db.Column(db.String(512), nullable=True)
-    streamtape_id = db.Column(db.String(50), nullable=True)
+    streamtape_id = db.Column(db.String(50), nullable=True, index=True)
     embed_code = db.Column(db.Text, nullable=True)
-    category_id = db.Column(db.Integer, db.ForeignKey("categories.id"), nullable=False)
-    _tags = db.Column("tags", db.Text, nullable=True)  # Stored as JSON string
-    views = db.Column(db.Integer, default=0)
+    category_id = db.Column(db.Integer, db.ForeignKey("categories.id"), nullable=False, index=True)
+    tags = db.Column(JSONB, nullable=True)  # PostgreSQL JSONB for better performance
+    views = db.Column(db.Integer, default=0, index=True)
     likes = db.Column(db.Integer, default=0)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
     processed_at = db.Column(db.DateTime, nullable=True)
-    is_active = db.Column(db.Boolean, default=True)
-    is_featured = db.Column(db.Boolean, default=False)
-    is_trending = db.Column(db.Boolean, default=False)
+    is_active = db.Column(db.Boolean, default=True, index=True)
+    is_featured = db.Column(db.Boolean, default=False, index=True)
+    is_trending = db.Column(db.Boolean, default=False, index=True)
     seo_title = db.Column(db.String(256), nullable=True)
     seo_description = db.Column(db.Text, nullable=True)
     
@@ -80,25 +84,6 @@ class Video(db.Model):
     view_events = db.relationship("ViewEvent", back_populates="video", lazy="dynamic")
     engagement_events = db.relationship("EngagementEvent", back_populates="video", lazy="dynamic")
     analytics = db.relationship("ContentAnalytics", back_populates="video", uselist=False)
-    
-    @property
-    def tags(self):
-        """Get tags as list"""
-        if self._tags:
-            try:
-                return json.loads(self._tags)
-            except json.JSONDecodeError:
-                logging.error(f"Error decoding tags for video {self.id}: {self._tags}")
-                return []
-        return []
-    
-    @tags.setter
-    def tags(self, value):
-        """Set tags from list"""
-        if value is None:
-            self._tags = None
-        else:
-            self._tags = json.dumps(value)
     
     def __repr__(self):
         return f"<Video {self.id} - {self.title}>"
@@ -335,10 +320,10 @@ class EngagementEvent(db.Model):
     session_id = db.Column(db.String(64), nullable=False)
     
     # Event type: like, share, comment, etc.
-    event_type = db.Column(db.String(32), nullable=False)
+    event_type = db.Column(db.String(32), nullable=False, index=True)
     
-    # Additional event data as JSON
-    event_data = db.Column(JSON, nullable=True)
+    # Additional event data as JSONB
+    event_data = db.Column(JSONB, nullable=True)
     
     ip_address = db.Column(db.String(45), nullable=True)
     user_agent = db.Column(db.String(255), nullable=True)
@@ -373,7 +358,7 @@ class ContentAnalytics(db.Model):
     completion_rate = db.Column(db.Float, default=0.0)
     
     # Audience metrics
-    top_countries = db.Column(JSON, nullable=True)  # Top 5 countries by views
+    top_countries = db.Column(JSONB, nullable=True)  # Top 5 countries by views
     
     # Content scores
     engagement_score = db.Column(db.Float, default=0.0)
@@ -405,8 +390,8 @@ class UserAnalytics(db.Model):
     shares_made = db.Column(db.Integer, default=0)
     
     # Preference data
-    favorite_categories = db.Column(JSON, nullable=True)  # Top 3 categories
-    peak_activity_hours = db.Column(JSON, nullable=True)  # Hour -> view count mapping
+    favorite_categories = db.Column(JSONB, nullable=True)  # Top 3 categories
+    peak_activity_hours = db.Column(JSONB, nullable=True)  # Hour -> view count mapping
     
     # Engagement scores
     activity_score = db.Column(db.Float, default=0.0)
