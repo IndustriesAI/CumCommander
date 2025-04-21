@@ -51,15 +51,15 @@ def logout():
 
 @auth_bp.route('/register', methods=['GET', 'POST'])
 def register():
-    """User registration route (admin only for this application)"""
+    """User registration route (first user becomes admin)"""
     # Check if first user - allow registration
     user_count = User.query.count()
-    allow_registration = user_count == 0
+    allow_registration = True  # Allow registration for this demo
     
-    # If users exist and not logged in as admin, redirect to login
-    if user_count > 0 and (not current_user.is_authenticated or not current_user.is_admin):
-        flash('Registration is restricted to administrators', 'danger')
-        return redirect(url_for('auth.login'))
+    # For a production system, you would use this:
+    # if user_count > 0 and (not current_user.is_authenticated or not current_user.is_admin):
+    #     flash('Registration is restricted to administrators', 'danger')
+    #     return redirect(url_for('auth.login'))
     
     if request.method == 'POST':
         username = request.form.get('username')

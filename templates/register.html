@@ -45,11 +45,8 @@
         <div class="brand-logo">
             <i class="fas fa-video"></i>
             <h1 class="h3 mb-3 fw-normal">VibeStream Admin</h1>
-            {% if allow_registration %}
-                <p class="text-muted">Create your admin account</p>
-            {% else %}
-                <p class="text-muted">Registration is by admin invitation only</p>
-            {% endif %}
+            <p class="text-muted">Create your account</p>
+            <small class="text-muted">First user automatically becomes an admin</small>
         </div>
         
         {% with messages = get_flashed_messages(with_categories=true) %}
