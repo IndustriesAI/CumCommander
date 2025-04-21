@@ -1,35 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import type { AppProps } from 'next/app';
-import { useRouter } from 'next/router';
-import { categoriesApi } from '../services/api';
 import '../styles/globals.css';
+import type { AppProps } from 'next/app';
+import { useEffect } from 'react';
+import { useRouter } from 'next/router';
 
 function MyApp({ Component, pageProps }: AppProps) {
   const router = useRouter();
-  const [categories, setCategories] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
   
-  // Fetch categories on app initialization
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const data = await categoriesApi.getCategories();
-        setCategories(data);
-      } catch (error) {
-        console.error('Error fetching categories:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    
-    fetchCategories();
-  }, []);
-  
-  // Track page views
+  // Track page views (can be connected to analytics service)
   useEffect(() => {
     const handleRouteChange = (url: string) => {
-      // Track page view - could be expanded with analytics
-      console.log(`Page view: ${url}`);
+      // In a real app, this would connect to an analytics service like Google Analytics
+      console.log(`App navigated to: ${url}`);
     };
     
     router.events.on('routeChangeComplete', handleRouteChange);
@@ -39,8 +20,7 @@ function MyApp({ Component, pageProps }: AppProps) {
     };
   }, [router.events]);
   
-  // Pass categories to all pages
-  return <Component {...pageProps} categories={categories} isLoading={isLoading} />;
+  return <Component {...pageProps} />;
 }
 
 export default MyApp;

@@ -1,38 +1,39 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { FiSearch, FiMenu, FiX, FiMoon, FiSun, FiUser } from 'react-icons/fi';
+import { FiSearch, FiMenu, FiMoon, FiSun, FiX } from 'react-icons/fi';
 import { Category } from '../../services/api';
 
 interface HeaderProps {
-  categories?: Category[];
-  isDarkMode?: boolean;
-  toggleDarkMode?: () => void;
+  categories: Category[];
+  isDarkMode: boolean;
+  toggleDarkMode: () => void;
 }
 
-const Header: React.FC<HeaderProps> = ({ 
-  categories = [], 
-  isDarkMode = false,
-  toggleDarkMode 
+const Header: React.FC<HeaderProps> = ({
+  categories,
+  isDarkMode,
+  toggleDarkMode,
 }) => {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isCategoriesOpen, setIsCategoriesOpen] = useState(false);
+  const categoriesRef = useRef<HTMLDivElement>(null);
   
-  // Close menu when route changes
+  // Close the categories dropdown when clicking outside
   useEffect(() => {
-    const handleRouteChange = () => {
-      setIsMenuOpen(false);
-      setIsSearchOpen(false);
+    const handleClickOutside = (event: MouseEvent) => {
+      if (categoriesRef.current && !categoriesRef.current.contains(event.target as Node)) {
+        setIsCategoriesOpen(false);
+      }
     };
     
-    router.events.on('routeChangeStart', handleRouteChange);
-    
+    document.addEventListener('mousedown', handleClickOutside);
     return () => {
-      router.events.off('routeChangeStart', handleRouteChange);
+      document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [router]);
+  }, []);
   
   // Handle search form submission
   const handleSearch = (e: React.FormEvent) => {
@@ -40,218 +41,254 @@ const Header: React.FC<HeaderProps> = ({
     if (searchQuery.trim()) {
       router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
       setSearchQuery('');
-      setIsSearchOpen(false);
+      setIsMobileMenuOpen(false);
     }
   };
   
+  // Toggle mobile menu
+  const toggleMobileMenu = () => {
+    setIsMobileMenuOpen(!isMobileMenuOpen);
+    // Close categories dropdown when opening/closing mobile menu
+    setIsCategoriesOpen(false);
+  };
+  
+  // Toggle categories dropdown
+  const toggleCategories = () => {
+    setIsCategoriesOpen(!isCategoriesOpen);
+  };
+  
   return (
-    <header className="bg-white dark:bg-dark-card shadow-sm sticky top-0 z-30">
-      {/* Top Navigation Bar */}
+    <header className="bg-white dark:bg-gray-800 shadow-md sticky top-0 z-30">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <div className="flex-shrink-0">
             <Link href="/" className="flex items-center">
-              <span className="text-2xl font-bold text-red-600 dark:text-red-500">
+              <img
+                src="/logo.svg"
+                alt="VibeStream Logo"
+                className="h-8 w-auto"
+              />
+              <span className="ml-2 text-xl font-bold text-red-600 dark:text-red-500">
                 VibeStream
               </span>
             </Link>
           </div>
           
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex space-x-6 text-gray-700 dark:text-gray-300">
+          <nav className="hidden md:flex items-center space-x-4">
             <Link 
-              href="/" 
-              className={`hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                router.pathname === '/' ? 'text-red-600 dark:text-red-400' : ''
+              href="/"
+              className={`px-3 py-2 rounded-md font-medium ${
+                router.pathname === '/' 
+                  ? 'text-red-600 dark:text-red-500' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
               }`}
             >
               Home
             </Link>
+            
             <Link 
-              href="/trending" 
-              className={`hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                router.pathname === '/trending' ? 'text-red-600 dark:text-red-400' : ''
+              href="/trending"
+              className={`px-3 py-2 rounded-md font-medium ${
+                router.pathname === '/trending' 
+                  ? 'text-red-600 dark:text-red-500' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
               }`}
             >
               Trending
             </Link>
+            
             <Link 
-              href="/newest" 
-              className={`hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                router.pathname === '/newest' ? 'text-red-600 dark:text-red-400' : ''
+              href="/newest"
+              className={`px-3 py-2 rounded-md font-medium ${
+                router.pathname === '/newest' 
+                  ? 'text-red-600 dark:text-red-500' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
               }`}
             >
               Newest
             </Link>
-            <Link 
-              href="/categories" 
-              className={`hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                router.pathname.startsWith('/categories') ? 'text-red-600 dark:text-red-400' : ''
-              }`}
-            >
-              Categories
-            </Link>
+            
+            {/* Categories dropdown */}
+            <div className="relative" ref={categoriesRef}>
+              <button
+                onClick={toggleCategories}
+                className={`px-3 py-2 rounded-md font-medium ${
+                  router.pathname.startsWith('/categories') 
+                    ? 'text-red-600 dark:text-red-500' 
+                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                }`}
+              >
+                Categories
+              </button>
+              
+              {isCategoriesOpen && (
+                <div className="absolute mt-2 w-48 rounded-md shadow-lg bg-white dark:bg-gray-800 ring-1 ring-black ring-opacity-5 z-50">
+                  <div className="py-1">
+                    <Link
+                      href="/categories"
+                      className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                      onClick={() => setIsCategoriesOpen(false)}
+                    >
+                      All Categories
+                    </Link>
+                    
+                    <div className="border-t border-gray-200 dark:border-gray-700 my-1"></div>
+                    
+                    {categories.slice(0, 6).map((category) => (
+                      <Link
+                        key={category.id}
+                        href={`/categories/${category.slug}`}
+                        className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                        onClick={() => setIsCategoriesOpen(false)}
+                      >
+                        {category.name}
+                      </Link>
+                    ))}
+                    
+                    {categories.length > 6 && (
+                      <Link
+                        href="/categories"
+                        className="block px-4 py-2 text-sm text-gray-500 dark:text-gray-400 italic hover:bg-gray-100 dark:hover:bg-gray-700"
+                        onClick={() => setIsCategoriesOpen(false)}
+                      >
+                        View All...
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </nav>
           
-          {/* Right Side Actions */}
-          <div className="flex items-center space-x-3">
-            {/* Desktop Search Button */}
-            <button 
-              onClick={() => setIsSearchOpen(!isSearchOpen)} 
-              className="p-2 text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 hidden md:flex"
-              aria-label="Search"
-            >
-              <FiSearch size={20} />
-            </button>
+          {/* Search and Dark Mode Toggle */}
+          <div className="hidden md:flex items-center space-x-4">
+            {/* Search Form */}
+            <form onSubmit={handleSearch} className="relative">
+              <input
+                type="text"
+                placeholder="Search..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-48 pl-10 pr-4 py-2 rounded-md border dark:bg-gray-700 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-red-500 dark:text-white"
+              />
+              <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+            </form>
             
             {/* Dark Mode Toggle */}
-            {toggleDarkMode && (
-              <button 
-                onClick={toggleDarkMode} 
-                className="p-2 text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400"
-                aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              >
-                {isDarkMode ? <FiSun size={20} /> : <FiMoon size={20} />}
-              </button>
-            )}
-            
-            {/* User Menu (placeholder) */}
-            <Link 
-              href="/login" 
-              className="p-2 text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400"
-              aria-label="User account"
+            <button
+              onClick={toggleDarkMode}
+              className="p-2 rounded-full text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+              aria-label="Toggle dark mode"
             >
-              <FiUser size={20} />
-            </Link>
-            
-            {/* Mobile Menu Button */}
-            <button 
-              onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-2 text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 md:hidden"
-              aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+              {isDarkMode ? <FiSun size={20} /> : <FiMoon size={20} />}
+            </button>
+          </div>
+          
+          {/* Mobile Menu Button */}
+          <div className="flex md:hidden items-center space-x-2">
+            <button
+              onClick={toggleDarkMode}
+              className="p-2 rounded-full text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+              aria-label="Toggle dark mode"
             >
-              {isMenuOpen ? <FiX size={24} /> : <FiMenu size={24} />}
+              {isDarkMode ? <FiSun size={20} /> : <FiMoon size={20} />}
+            </button>
+            
+            <button
+              onClick={toggleMobileMenu}
+              className="p-2 rounded-md text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+              aria-label="Toggle mobile menu"
+            >
+              {isMobileMenuOpen ? <FiX size={24} /> : <FiMenu size={24} />}
             </button>
           </div>
         </div>
       </div>
       
-      {/* Mobile Navigation Menu */}
-      {isMenuOpen && (
-        <div className="md:hidden bg-white dark:bg-dark-card shadow-md">
-          <div className="container mx-auto px-4 py-3">
-            <nav className="flex flex-col space-y-3 text-gray-700 dark:text-gray-300">
-              <Link 
-                href="/" 
-                className={`py-2 hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                  router.pathname === '/' ? 'text-red-600 dark:text-red-400' : ''
-                }`}
-              >
-                Home
-              </Link>
-              <Link 
-                href="/trending" 
-                className={`py-2 hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                  router.pathname === '/trending' ? 'text-red-600 dark:text-red-400' : ''
-                }`}
-              >
-                Trending
-              </Link>
-              <Link 
-                href="/newest" 
-                className={`py-2 hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                  router.pathname === '/newest' ? 'text-red-600 dark:text-red-400' : ''
-                }`}
-              >
-                Newest
-              </Link>
-              <Link 
-                href="/categories" 
-                className={`py-2 hover:text-red-600 dark:hover:text-red-400 font-medium ${
-                  router.pathname.startsWith('/categories') ? 'text-red-600 dark:text-red-400' : ''
-                }`}
-              >
-                Categories
-              </Link>
-              
-              {/* Mobile Search Button */}
-              <button 
-                onClick={() => {
-                  setIsSearchOpen(!isSearchOpen);
-                  setIsMenuOpen(false);
-                }} 
-                className="flex items-center py-2 text-gray-600 dark:text-gray-300"
-              >
-                <FiSearch size={18} className="mr-2" />
-                <span>Search</span>
-              </button>
-              
-              {/* Categories Dropdown on Mobile */}
-              {categories.length > 0 && (
-                <div className="py-2 border-t border-gray-100 dark:border-dark-border mt-2">
-                  <h3 className="text-sm font-semibold text-gray-400 dark:text-gray-500 uppercase mb-2">
-                    Popular Categories
-                  </h3>
-                  <div className="grid grid-cols-2 gap-2">
-                    {categories.slice(0, 6).map((category) => (
-                      <Link 
-                        key={category.id}
-                        href={`/categories/${category.slug}`}
-                        className="py-1 text-sm hover:text-red-600 dark:hover:text-red-400"
-                      >
-                        {category.name}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </nav>
-          </div>
-        </div>
-      )}
-      
-      {/* Search Bar */}
-      {isSearchOpen && (
-        <div className="border-t border-gray-100 dark:border-dark-border bg-white dark:bg-dark-card shadow-md">
-          <div className="container mx-auto px-4 py-3">
-            <form onSubmit={handleSearch} className="flex items-center">
+      {/* Mobile Menu */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden bg-white dark:bg-gray-800 shadow-md">
+          <div className="px-4 pt-2 pb-4 space-y-3">
+            {/* Mobile Search Form */}
+            <form onSubmit={handleSearch} className="relative mb-4">
               <input
                 type="text"
-                placeholder="Search videos..."
+                placeholder="Search..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 py-2 px-4 bg-gray-100 dark:bg-dark-border text-gray-800 dark:text-white rounded-l-md focus:outline-none"
+                className="w-full pl-10 pr-4 py-2 rounded-md border dark:bg-gray-700 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-red-500 dark:text-white"
               />
-              <button
-                type="submit"
-                className="px-4 py-2 bg-red-600 text-white rounded-r-md hover:bg-red-700 focus:outline-none"
-              >
-                <FiSearch size={20} />
-              </button>
+              <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
             </form>
-          </div>
-        </div>
-      )}
-      
-      {/* Categories Bar (Desktop) */}
-      {categories.length > 0 && (
-        <div className="hidden md:block border-t border-gray-100 dark:border-dark-border overflow-x-auto">
-          <div className="container mx-auto px-4">
-            <div className="flex items-center space-x-6 py-2 text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
-              {categories.map((category) => (
-                <Link 
-                  key={category.id}
-                  href={`/categories/${category.slug}`}
-                  className={`hover:text-red-600 dark:hover:text-red-400 py-1 ${
-                    router.asPath === `/categories/${category.slug}` 
-                      ? 'text-red-600 dark:text-red-400 font-medium' 
-                      : ''
-                  }`}
-                >
-                  {category.name}
-                </Link>
-              ))}
+            
+            <Link 
+              href="/"
+              className={`block px-3 py-2 rounded-md font-medium ${
+                router.pathname === '/' 
+                  ? 'text-red-600 dark:text-red-500' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+              onClick={toggleMobileMenu}
+            >
+              Home
+            </Link>
+            
+            <Link 
+              href="/trending"
+              className={`block px-3 py-2 rounded-md font-medium ${
+                router.pathname === '/trending' 
+                  ? 'text-red-600 dark:text-red-500' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+              onClick={toggleMobileMenu}
+            >
+              Trending
+            </Link>
+            
+            <Link 
+              href="/newest"
+              className={`block px-3 py-2 rounded-md font-medium ${
+                router.pathname === '/newest' 
+                  ? 'text-red-600 dark:text-red-500' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+              onClick={toggleMobileMenu}
+            >
+              Newest
+            </Link>
+            
+            <Link 
+              href="/categories"
+              className={`block px-3 py-2 rounded-md font-medium ${
+                router.pathname.startsWith('/categories') 
+                  ? 'text-red-600 dark:text-red-500' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+              onClick={toggleMobileMenu}
+            >
+              All Categories
+            </Link>
+            
+            {/* Top Categories */}
+            <div className="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700">
+              <h3 className="px-3 py-1 text-sm font-semibold text-gray-500 dark:text-gray-400">
+                Popular Categories
+              </h3>
+              
+              <div className="grid grid-cols-2 gap-1 mt-1">
+                {categories.slice(0, 6).map((category) => (
+                  <Link
+                    key={category.id}
+                    href={`/categories/${category.slug}`}
+                    className="px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
+                    onClick={toggleMobileMenu}
+                  >
+                    {category.name}
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
         </div>

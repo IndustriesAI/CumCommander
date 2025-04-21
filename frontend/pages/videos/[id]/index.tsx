@@ -1,22 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
 import { GetServerSideProps } from 'next';
 import { useRouter } from 'next/router';
 import Layout from '../../../components/layout/Layout';
 import VideoPlayer from '../../../components/videos/VideoPlayer';
-import RelatedVideos from '../../../components/videos/RelatedVideos';
-import { Category, Video, categoriesApi, videosApi } from '../../../services/api';
-import { FiEye, FiThumbsUp, FiClock, FiTag, FiShare2 } from 'react-icons/fi';
-import Link from 'next/link';
-import { format } from 'date-fns';
+import VideoGrid from '../../../components/videos/VideoGrid';
+import InterstitialAd from '../../../components/ads/InterstitialAd';
+import { Video, Category, categoriesApi, videosApi } from '../../../services/api';
+import { FiClock, FiEye, FiThumbsUp, FiCalendar, FiTag } from 'react-icons/fi';
 
-interface VideoPageProps {
-  video?: Video;
-  categories?: Category[];
+interface VideoDetailPageProps {
+  video: Video;
+  relatedVideos: Video[];
+  categories: Category[];
   error?: string;
 }
 
-export const getServerSideProps: GetServerSideProps = async (context) => {
-  const { id, slug } = context.params || {};
+export const getServerSideProps: GetServerSideProps<VideoDetailPageProps> = async (context) => {
+  const { id } = context.params || {};
   
   if (!id) {
     return {
@@ -25,249 +25,213 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   }
   
   try {
-    // Fetch video and categories
     const [video, categories] = await Promise.all([
       videosApi.getVideo(id as string),
       categoriesApi.getCategories(),
     ]);
     
-    // Redirect if slug in URL doesn't match video title slug
-    const correctSlug = video.title
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .trim();
-    
-    if (slug && slug !== correctSlug) {
-      return {
-        redirect: {
-          destination: `/videos/${id}/${correctSlug}`,
-          permanent: true,
-        },
-      };
+    // Fetch related videos (same category)
+    let relatedVideos: Video[] = [];
+    if (video.category_id) {
+      const related = await videosApi.getRelatedVideos(video.id, video.category_id);
+      relatedVideos = related;
     }
     
     return {
       props: {
         video,
+        relatedVideos,
         categories,
       },
     };
   } catch (error) {
-    console.error('Error fetching video:', error);
+    console.error('Error fetching video data:', error);
     return {
-      props: {
-        error: 'Failed to load the video. It may have been removed or is currently unavailable.',
-      },
+      notFound: true,
     };
   }
 };
 
-const VideoPage: React.FC<VideoPageProps> = ({ video, categories, error }) => {
+const VideoDetailPage: React.FC<VideoDetailPageProps> = ({ 
+  video, 
+  relatedVideos, 
+  categories,
+  error 
+}) => {
   const router = useRouter();
-  const [isLiking, setIsLiking] = useState(false);
-  const [likes, setLikes] = useState(video?.likes || 0);
+  const [isLiked, setIsLiked] = useState(false);
+  const [showAd, setShowAd] = useState(false);
   
-  // Format date to readable format
-  const formatDate = (dateString?: string) => {
-    if (!dateString) return '';
-    return format(new Date(dateString), 'MMMM d, yyyy');
+  // Format date from string to readable format
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
   };
   
-  // Format duration from seconds to HH:MM:SS
-  const formatDuration = (seconds?: number) => {
-    if (!seconds) return '';
-    
-    const hrs = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
+  // Format duration from seconds to MM:SS
+  const formatDuration = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
-    
-    if (hrs > 0) {
-      return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    } else {
-      return `${mins}:${secs.toString().padStart(2, '0')}`;
-    }
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
   
   // Handle like button click
-  const handleLike = async () => {
-    if (!video || isLiking) return;
+  const handleLikeClick = async () => {
+    if (isLiked) return;
     
-    setIsLiking(true);
     try {
-      const response = await videosApi.likeVideo(video.id);
-      if (response.success) {
-        setLikes(response.likes);
-      }
+      await videosApi.likeVideo(video.id);
+      setIsLiked(true);
+      // Optional: Increment likes count locally
     } catch (error) {
       console.error('Error liking video:', error);
-    } finally {
-      setIsLiking(false);
     }
   };
   
-  // Handle share button click
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title: video?.title || 'Check out this video',
-        url: window.location.href,
-      }).catch(err => console.error('Error sharing:', err));
-    } else {
-      // Fallback - copy to clipboard
-      navigator.clipboard.writeText(window.location.href)
-        .then(() => alert('Link copied to clipboard!'))
-        .catch(err => console.error('Error copying to clipboard:', err));
-    }
+  // Show ad based on video monetization settings
+  useEffect(() => {
+    // In a real implementation, this would check video.monetizations
+    // and decide when to show ads based on settings
+    const adTimer = setTimeout(() => {
+      setShowAd(true);
+    }, 30000); // Show ad after 30 seconds
+    
+    return () => clearTimeout(adTimer);
+  }, []);
+  
+  // Close the ad
+  const handleCloseAd = () => {
+    setShowAd(false);
   };
-  
-  // If error occurred during SSR
-  if (error) {
-    return (
-      <Layout title="Video Not Found" categories={categories}>
-        <div className="container mx-auto px-4 py-16 text-center">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-            Video Not Found
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400 mb-6">{error}</p>
-          <button
-            onClick={() => router.back()}
-            className="btn btn-primary"
-          >
-            Go Back
-          </button>
-        </div>
-      </Layout>
-    );
-  }
-  
-  // If video is not loaded yet (fallback for CSR)
-  if (!video) {
-    return (
-      <Layout title="Loading..." categories={categories}>
-        <div className="container mx-auto px-4 py-8">
-          <div className="animate-pulse">
-            <div className="aspect-video bg-gray-300 dark:bg-dark-border rounded-lg mb-6"></div>
-            <div className="h-8 bg-gray-300 dark:bg-dark-border rounded w-3/4 mb-4"></div>
-            <div className="h-4 bg-gray-300 dark:bg-dark-border rounded w-1/2 mb-6"></div>
-            <div className="flex space-x-4 mb-6">
-              <div className="h-10 bg-gray-300 dark:bg-dark-border rounded w-24"></div>
-              <div className="h-10 bg-gray-300 dark:bg-dark-border rounded w-24"></div>
-            </div>
-            <div className="h-4 bg-gray-300 dark:bg-dark-border rounded w-full mb-2"></div>
-            <div className="h-4 bg-gray-300 dark:bg-dark-border rounded w-full mb-2"></div>
-            <div className="h-4 bg-gray-300 dark:bg-dark-border rounded w-2/3"></div>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
   
   return (
-    <Layout 
+    <Layout
       title={`${video.title} - VibeStream`}
-      description={video.title}
+      description={video.seo_description || `Watch ${video.title} on VibeStream`}
       categories={categories}
     >
       <div className="container mx-auto px-4 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Content */}
-          <div className="lg:col-span-2">
-            {/* Video Player */}
-            <div className="rounded-lg overflow-hidden mb-4">
-              <VideoPlayer 
-                video={video}
-                onPlay={() => console.log('Video started playing')}
-                onEnded={() => console.log('Video ended')}
-              />
+        {/* Video player section */}
+        <div className="mb-8">
+          <VideoPlayer
+            src={video.streamtape_url || ""}
+            poster={video.thumbnail_url || ""}
+            title={video.title}
+            videoId={video.id}
+            onEnded={() => {}}
+            adFrequency={video.monetizations?.[0]?.ad_frequency || 0}
+          />
+        </div>
+        
+        {/* Video info section */}
+        <div className="mb-8">
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white mb-4">
+            {video.title}
+          </h1>
+          
+          <div className="flex flex-wrap gap-4 text-sm text-gray-600 dark:text-gray-400 mb-6">
+            <div className="flex items-center">
+              <FiEye className="mr-2" />
+              <span>{video.views} views</span>
             </div>
             
-            {/* Video Info */}
-            <div className="mb-6">
-              <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                {video.title}
-              </h1>
-              
-              <div className="flex flex-wrap items-center text-sm text-gray-600 dark:text-gray-400 mb-4">
-                <div className="flex items-center mr-6 mb-2">
-                  <FiEye className="mr-1" />
-                  <span>{video.views.toLocaleString()} views</span>
-                </div>
-                <div className="flex items-center mr-6 mb-2">
-                  <FiClock className="mr-1" />
-                  <span>{formatDuration(video.duration)}</span>
-                </div>
-                <div className="flex items-center mr-6 mb-2">
-                  <FiClock className="mr-1" />
-                  <span>Added {formatDate(video.created_at)}</span>
-                </div>
-                {video.category && (
-                  <Link 
-                    href={`/categories/${video.category.slug}`}
-                    className="flex items-center text-red-600 dark:text-red-400 hover:underline mb-2"
-                  >
-                    <FiTag className="mr-1" />
-                    <span>{video.category.name}</span>
-                  </Link>
-                )}
-              </div>
-              
-              {/* Action Buttons */}
-              <div className="flex flex-wrap gap-3 mb-6">
-                <button
-                  onClick={handleLike}
-                  disabled={isLiking}
-                  className="btn btn-outline flex items-center"
-                >
-                  <FiThumbsUp className="mr-2" />
-                  <span>Like ({likes})</span>
-                </button>
-                <button
-                  onClick={handleShare}
-                  className="btn btn-outline flex items-center"
-                >
-                  <FiShare2 className="mr-2" />
-                  <span>Share</span>
-                </button>
-              </div>
-              
-              {/* Tags */}
-              {video.tags && video.tags.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Tags
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    {video.tags.map((tag, index) => (
-                      <Link
-                        key={index}
-                        href={`/search?q=${encodeURIComponent(tag)}`}
-                        className="badge badge-secondary"
-                      >
-                        {tag}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
+            <div className="flex items-center">
+              <FiThumbsUp className="mr-2" />
+              <span>{video.likes} likes</span>
+            </div>
+            
+            <div className="flex items-center">
+              <FiClock className="mr-2" />
+              <span>{formatDuration(video.duration || 0)}</span>
+            </div>
+            
+            <div className="flex items-center">
+              <FiCalendar className="mr-2" />
+              <span>{formatDate(video.created_at)}</span>
             </div>
           </div>
           
-          {/* Sidebar */}
-          <div>
-            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
-              Related Videos
-            </h3>
-            <RelatedVideos 
-              currentVideoId={video.id}
-              categoryId={video.category?.id}
-              limit={6}
-            />
+          {/* Category and tags */}
+          <div className="mb-6">
+            {video.category && (
+              <div className="mb-2">
+                <span className="text-gray-700 dark:text-gray-300 mr-2">Category:</span>
+                <a 
+                  href={`/categories/${video.category.slug}`}
+                  className="text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  {video.category.name}
+                </a>
+              </div>
+            )}
+            
+            {video.tags && video.tags.length > 0 && (
+              <div className="flex flex-wrap items-center">
+                <FiTag className="mr-2 text-gray-700 dark:text-gray-300" />
+                <div className="flex flex-wrap gap-2">
+                  {video.tags.map((tag, i) => (
+                    <a 
+                      key={i}
+                      href={`/search?q=${encodeURIComponent(tag)}`}
+                      className="bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 
+                                rounded-full py-1 px-3 text-sm hover:bg-gray-300 dark:hover:bg-gray-600 
+                                transition-colors"
+                    >
+                      {tag}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          
+          {/* Action buttons */}
+          <div className="flex flex-wrap gap-4 mb-8">
+            <button 
+              onClick={handleLikeClick}
+              disabled={isLiked}
+              className={`btn ${
+                isLiked ? 'btn-success' : 'btn-primary'
+              } flex items-center`}
+            >
+              <FiThumbsUp className="mr-2" />
+              <span>{isLiked ? 'Liked' : 'Like'}</span>
+            </button>
           </div>
         </div>
+        
+        {/* Related videos section */}
+        {relatedVideos.length > 0 && (
+          <div className="mb-8">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
+              Related Videos
+            </h2>
+            <VideoGrid 
+              videos={relatedVideos}
+              isLoading={false}
+              error={error}
+              columns={4}
+              size="small"
+              emptyMessage="No related videos found."
+            />
+          </div>
+        )}
       </div>
+      
+      {/* Interstitial ad */}
+      {showAd && (
+        <InterstitialAd 
+          linkUrl={video.monetizations?.[0]?.primary_link?.get_redirect_url || "#"}
+          imageUrl="/ads/video-ad.jpg"
+          onClose={handleCloseAd}
+        />
+      )}
     </Layout>
   );
 };
 
-export default VideoPage;
+export default VideoDetailPage;

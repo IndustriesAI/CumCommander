@@ -1,92 +1,75 @@
 import React from 'react';
-import { FiAlertCircle } from 'react-icons/fi';
 import VideoCard from './VideoCard';
 import { Video } from '../../services/api';
+import { FiAlertCircle } from 'react-icons/fi';
 
 interface VideoGridProps {
   videos: Video[];
-  isLoading?: boolean;
-  error?: string | null;
-  columns?: 1 | 2 | 3 | 4 | 5;
+  isLoading: boolean;
+  error?: string;
+  columns?: 2 | 3 | 4 | 5;
   size?: 'small' | 'medium' | 'large';
-  showCategory?: boolean;
   emptyMessage?: string;
-  loadingSkeletonCount?: number;
 }
 
 const VideoGrid: React.FC<VideoGridProps> = ({
   videos,
-  isLoading = false,
-  error = null,
-  columns = 3,
+  isLoading,
+  error,
+  columns = 4,
   size = 'medium',
-  showCategory = true,
   emptyMessage = 'No videos found.',
-  loadingSkeletonCount = 9,
 }) => {
-  const columnClasses = {
-    1: 'grid-cols-1',
+  // Map column count to grid class
+  const gridCols = {
     2: 'grid-cols-1 sm:grid-cols-2',
-    3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
-    4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
-    5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5',
+    3: 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3',
+    4: 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
+    5: 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
   };
   
-  // Loading skeletons
-  const renderSkeletons = () => {
-    return Array(loadingSkeletonCount)
-      .fill(0)
-      .map((_, index) => (
-        <div key={`skeleton-${index}`} className="animate-pulse">
-          <div className="video-skeleton aspect-video rounded-md"></div>
-          <div className="video-skeleton-title mt-2"></div>
-          <div className="video-skeleton-info mt-1"></div>
-          {showCategory && <div className="video-skeleton-info mt-1 w-1/4"></div>}
-        </div>
-      ));
-  };
-  
-  // Error state
-  if (error) {
+  // Loading skeleton
+  if (isLoading) {
     return (
-      <div className="text-center py-10">
-        <div className="flex justify-center mb-4 text-red-500">
-          <FiAlertCircle size={48} />
-        </div>
-        <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">Error Loading Videos</h3>
-        <p className="text-gray-600 dark:text-gray-400">{error}</p>
+      <div className={`grid ${gridCols[columns]} gap-4 md:gap-6`}>
+        {Array(8).fill(0).map((_, index) => (
+          <div key={index} className="animate-pulse">
+            <div className="bg-gray-300 dark:bg-gray-700 rounded-md aspect-video mb-2"></div>
+            <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-3/4 mb-2"></div>
+            <div className="h-3 bg-gray-200 dark:bg-gray-800 rounded w-1/2"></div>
+          </div>
+        ))}
       </div>
     );
   }
   
-  // Loading state
-  if (isLoading) {
+  // Error state
+  if (error) {
     return (
-      <div className={`grid ${columnClasses[columns]} gap-4 md:gap-6`}>
-        {renderSkeletons()}
+      <div className="bg-red-100 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-4 text-center">
+        <FiAlertCircle className="mx-auto text-red-500 dark:text-red-400 text-2xl mb-2" />
+        <p className="text-red-800 dark:text-red-400">{error}</p>
       </div>
     );
   }
   
   // Empty state
-  if (!videos || videos.length === 0) {
+  if (videos.length === 0) {
     return (
-      <div className="text-center py-10">
+      <div className="bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md p-8 text-center">
         <p className="text-gray-600 dark:text-gray-400">{emptyMessage}</p>
       </div>
     );
   }
   
-  // Render videos
+  // Videos grid
   return (
-    <div className={`grid ${columnClasses[columns]} gap-4 md:gap-6`}>
-      {videos.map((video, index) => (
-        <VideoCard 
-          key={video.id} 
-          video={video} 
-          size={size} 
-          showCategory={showCategory}
-          priority={index < 6} // Load first 6 images with priority
+    <div className={`grid ${gridCols[columns]} gap-4 md:gap-6`}>
+      {videos.map((video) => (
+        <VideoCard
+          key={video.id}
+          video={video}
+          size={size}
         />
       ))}
     </div>

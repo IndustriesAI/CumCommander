@@ -1,175 +1,153 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { format } from 'date-fns';
-import { FiPlay, FiClock, FiEye, FiThumbsUp } from 'react-icons/fi';
 import { Video } from '../../services/api';
-
-// Format video duration from seconds to HH:MM:SS
-const formatDuration = (seconds: number): string => {
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-  
-  if (hrs > 0) {
-    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  } else {
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  }
-};
-
-// Format view count (e.g., 1.2K, 3.5M)
-const formatViews = (views: number): string => {
-  if (views >= 1000000) {
-    return `${(views / 1000000).toFixed(1)}M`;
-  } else if (views >= 1000) {
-    return `${(views / 1000).toFixed(1)}K`;
-  } else {
-    return views.toString();
-  }
-};
-
-// Format date to relative time (e.g., 2 days ago, 3 weeks ago)
-const formatRelativeTime = (dateString: string): string => {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffInDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-  
-  if (diffInDays === 0) {
-    return 'Today';
-  } else if (diffInDays === 1) {
-    return 'Yesterday';
-  } else if (diffInDays < 7) {
-    return `${diffInDays} days ago`;
-  } else if (diffInDays < 30) {
-    const weeks = Math.floor(diffInDays / 7);
-    return `${weeks} ${weeks === 1 ? 'week' : 'weeks'} ago`;
-  } else if (diffInDays < 365) {
-    const months = Math.floor(diffInDays / 30);
-    return `${months} ${months === 1 ? 'month' : 'months'} ago`;
-  } else {
-    return format(date, 'MMM d, yyyy');
-  }
-};
+import { FiClock, FiEye, FiThumbsUp } from 'react-icons/fi';
 
 interface VideoCardProps {
   video: Video;
   size?: 'small' | 'medium' | 'large';
-  showCategory?: boolean;
-  priority?: boolean;
 }
 
 const VideoCard: React.FC<VideoCardProps> = ({
   video,
   size = 'medium',
-  showCategory = true,
-  priority = false,
 }) => {
-  // Generate video URL with slug for SEO
-  const videoSlug = video.title
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .trim();
-  
-  const videoUrl = `/videos/${video.id}/${videoSlug}`;
-  
-  const categorySizes = {
-    small: 'text-xs',
-    medium: 'text-sm',
-    large: 'text-sm',
+  // Format duration from seconds to MM:SS
+  const formatDuration = (seconds: number) => {
+    if (!seconds) return '';
+    
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
   
-  const titleSizes = {
-    small: 'text-sm line-clamp-1',
-    medium: 'text-base line-clamp-2',
-    large: 'text-lg line-clamp-2',
+  // Format relative time
+  const formatRelativeTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+    
+    if (diffInSeconds < 60) {
+      return `${diffInSeconds} seconds ago`;
+    }
+    
+    const diffInMinutes = Math.floor(diffInSeconds / 60);
+    if (diffInMinutes < 60) {
+      return `${diffInMinutes} ${diffInMinutes === 1 ? 'minute' : 'minutes'} ago`;
+    }
+    
+    const diffInHours = Math.floor(diffInMinutes / 60);
+    if (diffInHours < 24) {
+      return `${diffInHours} ${diffInHours === 1 ? 'hour' : 'hours'} ago`;
+    }
+    
+    const diffInDays = Math.floor(diffInHours / 24);
+    if (diffInDays < 30) {
+      return `${diffInDays} ${diffInDays === 1 ? 'day' : 'days'} ago`;
+    }
+    
+    const diffInMonths = Math.floor(diffInDays / 30);
+    if (diffInMonths < 12) {
+      return `${diffInMonths} ${diffInMonths === 1 ? 'month' : 'months'} ago`;
+    }
+    
+    const diffInYears = Math.floor(diffInMonths / 12);
+    return `${diffInYears} ${diffInYears === 1 ? 'year' : 'years'} ago`;
   };
   
-  const imageSizes = {
-    small: 'h-28',
-    medium: 'h-40',
-    large: 'h-48',
+  // Generate link URL
+  const videoUrl = `/videos/${video.id}/${video.get_slug || ''}`;
+  
+  // Determine card size styles
+  const sizeStyles = {
+    small: {
+      titleClass: 'text-sm font-medium line-clamp-1',
+      metadataClass: 'text-xs',
+      showViews: false,
+    },
+    medium: {
+      titleClass: 'text-base font-medium line-clamp-2',
+      metadataClass: 'text-xs',
+      showViews: true,
+    },
+    large: {
+      titleClass: 'text-lg font-medium line-clamp-2',
+      metadataClass: 'text-sm',
+      showViews: true,
+    },
   };
+  
+  const { titleClass, metadataClass, showViews } = sizeStyles[size];
   
   return (
-    <div className="hover-card">
+    <div className="group">
       <Link href={videoUrl} className="block">
-        <div className="rounded-md overflow-hidden relative">
+        <div className="relative overflow-hidden rounded-md transition-transform group-hover:scale-[1.02]">
           {/* Thumbnail */}
-          <div className={`relative ${imageSizes[size]} aspect-video w-full bg-gray-200 dark:bg-dark-border`}>
-            {video.thumbnail_url ? (
-              <Image
-                src={video.thumbnail_url}
-                alt={video.title}
-                fill
-                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                className="object-cover"
-                priority={priority}
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center bg-gray-200 dark:bg-dark-border">
-                <FiPlay className="text-gray-400 dark:text-gray-600" size={32} />
-              </div>
-            )}
+          <div className="aspect-video bg-gray-200 dark:bg-gray-800 relative">
+            <img
+              src={video.thumbnail_url || '/placeholder-thumbnail.jpg'}
+              alt={video.title}
+              className="w-full h-full object-cover"
+              loading="lazy"
+            />
             
-            {/* Duration Badge */}
+            {/* Duration badge */}
             {video.duration && (
-              <div className="duration-badge">
+              <div className="absolute bottom-2 right-2 bg-black bg-opacity-70 text-white text-xs px-1.5 py-0.5 rounded">
                 {formatDuration(video.duration)}
               </div>
             )}
             
-            {/* Play Button Overlay */}
-            <div className="play-button-overlay">
-              <div className="play-button">
-                <FiPlay size={20} />
+            {/* Play overlay */}
+            <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-opacity opacity-0 group-hover:opacity-100">
+              <div className="w-12 h-12 rounded-full flex items-center justify-center bg-red-600 bg-opacity-80">
+                <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
               </div>
-            </div>
-            
-            {/* Featured Badge */}
-            {video.is_featured && (
-              <div className="absolute top-2 left-2">
-                <span className="badge badge-primary">Featured</span>
-              </div>
-            )}
-          </div>
-        </div>
-        
-        {/* Video Info */}
-        <div className="mt-2">
-          <h3 className={`font-medium text-gray-900 dark:text-white ${titleSizes[size]}`}>
-            {video.title}
-          </h3>
-          
-          <div className="flex items-center mt-1 text-xs text-gray-500 dark:text-gray-400">
-            {/* Views */}
-            <div className="flex items-center mr-3">
-              <FiEye className="mr-1" size={14} />
-              <span>{formatViews(video.views || 0)} views</span>
-            </div>
-            
-            {/* Likes */}
-            <div className="flex items-center mr-3">
-              <FiThumbsUp className="mr-1" size={14} />
-              <span>{video.likes || 0}</span>
-            </div>
-            
-            {/* Time */}
-            <div className="flex items-center">
-              <FiClock className="mr-1" size={14} />
-              <span>{formatRelativeTime(video.created_at)}</span>
             </div>
           </div>
           
-          {/* Category */}
-          {showCategory && video.category && (
-            <div className={`mt-1 ${categorySizes[size]} text-red-600 dark:text-red-400`}>
-              <Link href={`/categories/${video.category.slug}`} className="hover:underline">
-                {video.category.name}
-              </Link>
+          {/* Video info */}
+          <div className="mt-2">
+            <h3 className={`${titleClass} text-gray-900 dark:text-white mb-1`} title={video.title}>
+              {video.title}
+            </h3>
+            
+            <div className={`${metadataClass} text-gray-600 dark:text-gray-400 flex flex-wrap gap-x-3 gap-y-1`}>
+              {/* Category */}
+              {video.category && (
+                <span className="inline-flex items-center">
+                  {video.category.name}
+                </span>
+              )}
+              
+              {/* Views */}
+              {showViews && video.views && (
+                <span className="inline-flex items-center">
+                  <FiEye className="mr-1" />
+                  {video.views > 1000 
+                    ? `${(video.views / 1000).toFixed(1)}K` 
+                    : video.views}
+                </span>
+              )}
+              
+              {/* Likes */}
+              {showViews && video.likes && (
+                <span className="inline-flex items-center">
+                  <FiThumbsUp className="mr-1" />
+                  {video.likes}
+                </span>
+              )}
+              
+              {/* Timestamp */}
+              <span className="inline-flex items-center">
+                <FiClock className="mr-1" />
+                {formatRelativeTime(video.created_at)}
+              </span>
             </div>
-          )}
+          </div>
         </div>
       </Link>
     </div>

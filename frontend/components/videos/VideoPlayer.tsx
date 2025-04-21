@@ -1,156 +1,170 @@
 import React, { useEffect, useRef, useState } from 'react';
 import videojs from 'video.js';
 import 'video.js/dist/video-js.css';
-import { Video } from '../../services/api';
+import VideoAd from '../ads/VideoAd';
 
-// Define interface for videojs player
-interface VideoJsPlayer extends videojs.Player {
-  customEventHandlers?: {
-    [key: string]: () => void;
-  };
+// Add custom properties to the VideoJS Player type
+declare module 'video.js' {
+  interface Player {
+    customEventHandlers?: {
+      lastAdTime?: number;
+      [key: string]: any;
+    };
+  }
 }
 
 interface VideoPlayerProps {
-  video: Video;
-  autoplay?: boolean;
-  onPlay?: () => void;
-  onPause?: () => void;
+  src: string;
+  poster?: string;
+  title: string;
+  videoId: number | string;
   onEnded?: () => void;
-  onTimeUpdate?: (currentTime: number) => void;
-  className?: string;
+  adFrequency?: number; // Seconds between ads
 }
 
 const VideoPlayer: React.FC<VideoPlayerProps> = ({
-  video,
-  autoplay = false,
-  onPlay,
-  onPause,
+  src,
+  poster,
+  title,
+  videoId,
   onEnded,
-  onTimeUpdate,
-  className = '',
+  adFrequency = 0 // 0 means no ads
 }) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const playerRef = useRef<VideoJsPlayer | null>(null);
-  const [playerReady, setPlayerReady] = useState(false);
-
-  // Initialize player
+  const videoRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<videojs.Player | null>(null);
+  const [showAd, setShowAd] = useState(false);
+  const [adTimer, setAdTimer] = useState<NodeJS.Timeout | null>(null);
+  
+  // Initialize video.js player
   useEffect(() => {
+    // Make sure Video.js player is only initialized once
     if (!videoRef.current) return;
-
-    // Create video.js player
-    const player = videojs(videoRef.current, {
-      autoplay,
+    
+    // Initialize player
+    const videoElement = document.createElement('video-js');
+    videoElement.classList.add('vjs-big-play-centered');
+    videoRef.current.appendChild(videoElement);
+    
+    const player = videojs(videoElement, {
       controls: true,
-      responsive: true,
       fluid: true,
+      aspectRatio: '16:9',
+      autoplay: false,
       preload: 'auto',
       playbackRates: [0.5, 1, 1.5, 2],
-      controlBar: {
-        children: [
-          'playToggle',
-          'volumePanel',
-          'currentTimeDisplay',
-          'timeDivider',
-          'durationDisplay',
-          'progressControl',
-          'liveDisplay',
-          'remainingTimeDisplay',
-          'customControlSpacer',
-          'playbackRateMenuButton',
-          'fullscreenToggle',
-        ],
-      },
       sources: [{
-        src: video.streamtape_url || '',
-        type: 'video/mp4',
+        src: src,
+        type: 'video/mp4'
       }],
-      poster: video.thumbnail_url,
+      poster: poster
+    }, () => {
+      console.log('Player is ready');
     });
-
-    playerRef.current = player;
-
-    player.ready(() => {
-      setPlayerReady(true);
-    });
-
-    // Register event handlers
-    player.customEventHandlers = {
-      onPlay: () => onPlay?.(),
-      onPause: () => onPause?.(),
-      onEnded: () => onEnded?.(),
-      onTimeUpdate: () => {
-        const currentTime = player.currentTime();
-        onTimeUpdate?.(currentTime);
-      },
-    };
-
-    player.on('play', player.customEventHandlers.onPlay);
-    player.on('pause', player.customEventHandlers.onPause);
-    player.on('ended', player.customEventHandlers.onEnded);
     
-    if (onTimeUpdate) {
-      player.on('timeupdate', player.customEventHandlers.onTimeUpdate);
-    }
-
-    // Add theme class to the player
-    player.addClass('vjs-theme-vibestream');
-
-    // Cleanup on unmount
-    return () => {
-      if (playerRef.current) {
-        const player = playerRef.current;
-
-        // Remove event listeners
-        if (player.customEventHandlers) {
-          player.off('play', player.customEventHandlers.onPlay);
-          player.off('pause', player.customEventHandlers.onPause);
-          player.off('ended', player.customEventHandlers.onEnded);
+    // Save player reference
+    playerRef.current = player;
+    
+    // Add custom event handlers for ad scheduling
+    if (player && !player.customEventHandlers) {
+      player.customEventHandlers = {};
+      
+      // Handle time updates for ad scheduling
+      player.on('timeupdate', () => {
+        if (adFrequency && adFrequency > 0) {
+          const currentTime = Math.floor(player.currentTime());
           
-          if (onTimeUpdate) {
-            player.off('timeupdate', player.customEventHandlers.onTimeUpdate);
+          if (currentTime > 0 && currentTime % adFrequency === 0) {
+            // Only trigger ad once at this time point
+            if (!player.customEventHandlers?.lastAdTime || 
+                player.customEventHandlers.lastAdTime !== currentTime) {
+              if (player.customEventHandlers) {
+                player.customEventHandlers.lastAdTime = currentTime;
+              }
+              handleShowAd();
+            }
           }
         }
-
-        // Dispose player
-        player.dispose();
+      });
+      
+      // Handle end of video
+      player.on('ended', () => {
+        if (onEnded) onEnded();
+      });
+    }
+    
+    // Clean up on unmount
+    return () => {
+      if (playerRef.current) {
+        playerRef.current.off('timeupdate');
+        playerRef.current.off('ended');
+        playerRef.current.off('pause');
+        playerRef.current.off('play');
+        
+        playerRef.current.off('error');
+        
+        playerRef.current.dispose();
         playerRef.current = null;
       }
     };
-  }, [video.streamtape_url, video.thumbnail_url, autoplay, onPlay, onPause, onEnded, onTimeUpdate]);
-
-  // Update video source when URL changes
+  }, [videoRef]);
+  
+  // Update video source when src changes
   useEffect(() => {
-    if (playerRef.current && playerReady && video.streamtape_url) {
+    if (playerRef.current && src) {
       playerRef.current.src([{
-        src: video.streamtape_url,
-        type: 'video/mp4',
+        src: src,
+        type: 'video/mp4'
       }]);
-      
-      // Update poster image
-      if (video.thumbnail_url) {
-        playerRef.current.poster(video.thumbnail_url);
-      }
     }
-  }, [video.streamtape_url, video.thumbnail_url, playerReady]);
-
+  }, [src]);
+  
+  // Update poster when it changes
+  useEffect(() => {
+    if (playerRef.current && poster) {
+      playerRef.current.poster(poster);
+    }
+  }, [poster]);
+  
+  // Handle showing video ad
+  const handleShowAd = () => {
+    if (playerRef.current) {
+      playerRef.current.pause();
+      setShowAd(true);
+      
+      // Auto-close ad after 15 seconds if user doesn't close it
+      const timer = setTimeout(() => {
+        handleCloseAd();
+      }, 15000);
+      
+      setAdTimer(timer);
+    }
+  };
+  
+  // Handle closing video ad
+  const handleCloseAd = () => {
+    setShowAd(false);
+    
+    if (adTimer) {
+      clearTimeout(adTimer);
+      setAdTimer(null);
+    }
+    
+    if (playerRef.current) {
+      playerRef.current.play();
+    }
+  };
+  
   return (
-    <div className={`video-player-container ${className}`}>
-      {!video.streamtape_url && !video.embed_code ? (
-        <div className="aspect-video bg-gray-900 flex items-center justify-center text-white">
-          <p>Video source unavailable</p>
-        </div>
-      ) : video.embed_code ? (
-        <div 
-          className="embed-container aspect-video w-full"
-          dangerouslySetInnerHTML={{ __html: video.embed_code }}
+    <div className="relative">
+      <div data-vjs-player>
+        <div ref={videoRef} className="w-full" />
+      </div>
+      
+      {showAd && (
+        <VideoAd 
+          onClose={handleCloseAd}
+          videoId={videoId}
         />
-      ) : (
-        <div data-vjs-player>
-          <video
-            ref={videoRef}
-            className="video-js vjs-big-play-centered"
-          />
-        </div>
       )}
     </div>
   );
