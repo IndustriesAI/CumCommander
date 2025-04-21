@@ -149,22 +149,36 @@ def generate_seo_content_for_videos():
     """Generate SEO-optimized titles and descriptions for existing videos"""
     from app import db
     from models import Video
+    from sqlalchemy.exc import ProgrammingError, OperationalError
     
-    videos = Video.query.filter(
-        (Video.seo_title == None) | (Video.seo_description == None)
-    ).all()
-    
-    if not videos:
-        logger.info("No videos need SEO content generation.")
-        return
-    
-    logger.info(f"Generating SEO content for {len(videos)} videos...")
-    
-    for video in videos:
-        video.generate_seo_content()
-    
-    db.session.commit()
-    logger.info("SEO content generation complete.")
+    try:
+        # Try to get videos that need SEO content
+        try:
+            videos = Video.query.filter(
+                (Video.seo_title == None) | (Video.seo_description == None)
+            ).all()
+        except (ProgrammingError, OperationalError) as e:
+            # If the columns don't exist yet, skip this step
+            logger.warning("SEO columns may not exist yet. Skipping SEO content generation.")
+            return
+        
+        if not videos:
+            logger.info("No videos need SEO content generation.")
+            return
+        
+        logger.info(f"Generating SEO content for {len(videos)} videos...")
+        
+        for video in videos:
+            # Check if the video model has the necessary attributes
+            if hasattr(video, 'generate_seo_content'):
+                video.generate_seo_content()
+        
+        db.session.commit()
+        logger.info("SEO content generation complete.")
+    except Exception as e:
+        logger.error(f"Error generating SEO content: {str(e)}")
+        # Roll back any pending changes
+        db.session.rollback()
 
 class RedTubeAPI:
     """Class for interacting with the RedTube API"""
@@ -613,11 +627,14 @@ def initialize_categories():
     
     # Add default categories if they don't exist
     for cat_name in Config.DEFAULT_CATEGORIES:
-        existing = Category.query.filter_by(name=cat_name).first()
+        slug = slugify(cat_name)
+        # Check by both name and slug to avoid duplicates
+        existing = Category.query.filter((Category.name == cat_name) | (Category.slug == slug)).first()
         if not existing:
             category = Category(
                 name=cat_name,
-                slug=slugify(cat_name)
+                slug=slug,
+                is_active=True
             )
             db.session.add(category)
             added_count += 1
