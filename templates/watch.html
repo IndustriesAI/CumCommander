@@ -1,438 +1,256 @@
-<!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="{{ video.seo_description }}">
-    <title>{{ video.seo_title or video.title }} - VibeStream</title>
+{% extends "base.html" %}
+
+{% block title %}{{ video.title }} - VibeStream{% endblock %}
+
+{% block extra_css %}
+<style>
+    .video-info {
+        margin-top: 1.5rem;
+    }
     
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.replit.com/agent/bootstrap-agent-dark-theme.min.css" rel="stylesheet">
+    .video-title {
+        font-size: 1.5rem;
+        margin-bottom: 0.5rem;
+    }
     
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    .video-meta-info {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin-bottom: 1rem;
+        color: var(--bs-secondary-color);
+    }
     
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="/static/css/custom.css">
+    .video-description {
+        margin-bottom: 1.5rem;
+    }
     
-    <style>
-        body {
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            background-color: #121212;
-        }
-        
-        .main-content {
-            flex: 1;
-        }
-        
-        .video-container {
-            position: relative;
-            padding-bottom: 56.25%; /* 16:9 aspect ratio */
-            height: 0;
-            overflow: hidden;
-            max-width: 100%;
-            background-color: #000;
-            margin-bottom: 1rem;
-        }
-        
-        .video-container iframe {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            border: 0;
-        }
-        
-        .video-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.7);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            text-align: center;
-            color: white;
-            z-index: 10;
-            cursor: pointer;
-        }
-        
-        .video-overlay h3 {
-            margin-bottom: 2rem;
-        }
-        
-        .ad-badge {
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            background-color: rgba(0, 0, 0, 0.7);
-            color: white;
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 0.8rem;
-        }
-        
-        .video-details {
-            padding: 1rem 0;
-        }
-        
-        .related-videos .card {
-            transition: all 0.2s ease;
-            margin-bottom: 1rem;
-        }
-        
-        .related-videos .card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.3);
-        }
-        
-        .related-videos .card-img-top {
-            height: 140px;
-            object-fit: cover;
-        }
-        
-        .video-title {
-            font-size: 1.2rem;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            max-height: 3rem;
-        }
-        
-        .ad-container {
-            margin-bottom: 1rem;
-            padding: 1rem;
-            background-color: #212529;
-            border-radius: 0.25rem;
-            border: 1px solid #2c3136;
-        }
-        
-        .ad-container small {
-            color: #6c757d;
-            font-size: 0.7rem;
-            text-transform: uppercase;
-            display: block;
-            margin-bottom: 0.5rem;
-        }
-        
-        .sponsored-products {
-            margin-top: 2rem;
-            background-color: #1e2124;
-            padding: 1rem;
-            border-radius: 0.25rem;
-        }
-        
-        .sponsored-products h4 {
-            margin-bottom: 1rem;
-            padding-bottom: 0.5rem;
-            border-bottom: 1px solid #2c3136;
-        }
-        
-        .sponsored-products .product-card {
-            text-align: center;
-            margin-bottom: 1rem;
-        }
-        
-        .sponsored-products .product-card img {
-            width: 80%;
-            margin-bottom: 0.5rem;
-            border-radius: 0.25rem;
-        }
-        
-        @media (max-width: 768px) {
-            .video-title {
-                font-size: 1rem;
-            }
-        }
-    </style>
-</head>
-<body>
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <div class="container">
-            <a class="navbar-brand" href="/">
-                <i class="fas fa-video me-2"></i> VibeStream
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarSupportedContent">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-                    <li class="nav-item">
-                        <a class="nav-link" href="/">Home</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/categories">Categories</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/trending">Trending</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/newest">Newest</a>
-                    </li>
-                </ul>
-                <form class="d-flex" role="search">
-                    <input class="form-control me-2" type="search" placeholder="Search videos..." aria-label="Search">
-                    <button class="btn btn-outline-light" type="submit">Search</button>
-                </form>
-            </div>
-        </div>
-    </nav>
+    .video-actions {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
     
-    <!-- Main Content -->
-    <main class="main-content py-4">
-        <div class="container">
-            <!-- Top Ad Banner -->
-            <div class="ad-container mb-4">
-                <small>Advertisement</small>
-                <div class="d-flex justify-content-center align-items-center" style="height: 90px;">
-                    <a href="{{ primary_link_url }}" target="_blank" rel="nofollow">
-                        <img src="https://via.placeholder.com/728x90.png?text=Premium+Content+Offer" 
-                             alt="Advertisement" class="img-fluid">
-                    </a>
+    .monetization-offers {
+        padding: 1rem;
+        margin-bottom: 1.5rem;
+        background-color: var(--bs-dark-bg-subtle);
+        border-radius: 0.25rem;
+    }
+    
+    .related-video {
+        margin-bottom: 1rem;
+    }
+    
+    .related-video img {
+        width: 120px;
+        height: 68px;
+        object-fit: cover;
+    }
+    
+    .related-video-title {
+        font-size: 0.9rem;
+        margin-bottom: 0.25rem;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+    
+    .related-video-meta {
+        font-size: 0.8rem;
+        color: var(--bs-secondary-color);
+    }
+    
+    /* Ad overlay styles */
+    .ad-overlay {
+        position: absolute;
+        bottom: 70px;
+        left: 0;
+        right: 0;
+        background: rgba(0,0,0,0.8);
+        color: white;
+        padding: 10px;
+        z-index: 100;
+        text-align: center;
+    }
+    
+    .ad-overlay .close-btn {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        cursor: pointer;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container my-4">
+    <div class="row">
+        <div class="col-lg-8">
+            <!-- Video Player -->
+            <div class="video-player-container">
+                {% if video.embed_code %}
+                {{ video.embed_code | safe }}
+                {% elif video.streamtape_url %}
+                <iframe src="{{ video.streamtape_url }}" width="100%" height="100%" allowfullscreen allowtransparency></iframe>
+                {% else %}
+                <div class="alert alert-warning">
+                    Video player is not available. Please try again later.
                 </div>
+                {% endif %}
+                
+                {% if monetization_enabled and monetization_type in ['ads', 'both'] %}
+                <div class="ad-overlay" id="adOverlay" style="display: none;">
+                    <div class="close-btn" onclick="hideAdOverlay()"><i class="bi bi-x"></i></div>
+                    <h5>Special Offer</h5>
+                    <p>Enjoy premium content with no limits!</p>
+                    <a href="{{ primary_link_url }}" class="btn btn-primary btn-sm" target="_blank">Learn More</a>
+                </div>
+                {% endif %}
             </div>
             
-            <div class="row">
-                <!-- Main Video and Info -->
-                <div class="col-lg-8">
-                    <!-- Video Player -->
-                    <div class="video-container">
-                        {% if video.embed_code %}
-                            {{ video.embed_code | safe }}
-                        {% else %}
-                            <div class="d-flex justify-content-center align-items-center bg-dark" style="height: 100%;">
-                                <p class="text-center text-muted">Video player unavailable</p>
-                            </div>
-                        {% endif %}
-                        
-                        {% if monetization_type in ['ads', 'both'] %}
-                            <div class="ad-badge">
-                                <i class="fas fa-ad me-1"></i> Ad
-                            </div>
-                            <div class="video-overlay" id="videoOverlay">
-                                <h3>{{ video.title }}</h3>
-                                <button class="btn btn-primary btn-lg" id="playButton">
-                                    <i class="fas fa-play me-2"></i> Play Video
-                                </button>
-                            </div>
-                        {% endif %}
-                    </div>
-                    
-                    <!-- Video Info -->
-                    <div class="video-details">
-                        <h1 class="video-title mb-2">{{ video.title }}</h1>
-                        
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <div>
-                                <span class="badge bg-primary me-2">
-                                    <i class="fas fa-eye me-1"></i> {{ video.views | default(0) }}
-                                </span>
-                                <span class="badge bg-danger">
-                                    <i class="fas fa-heart me-1"></i> {{ video.likes | default(0) }}
-                                </span>
-                            </div>
-                            <div>
-                                <button class="btn btn-sm btn-outline-danger">
-                                    <i class="fas fa-heart me-1"></i> Like
-                                </button>
-                                <button class="btn btn-sm btn-outline-secondary">
-                                    <i class="fas fa-share me-1"></i> Share
-                                </button>
-                            </div>
-                        </div>
-                        
-                        <!-- Category and Tags -->
-                        <div class="mb-3">
-                            {% if video.category %}
-                                <a href="/category/{{ video.category.slug }}" class="badge bg-secondary me-2">
-                                    {{ video.category.name }}
-                                </a>
-                            {% endif %}
-                            
-                            {% for tag in video.get_tags() %}
-                                <a href="/tag/{{ tag }}" class="badge bg-dark me-1">{{ tag }}</a>
-                            {% endfor %}
-                        </div>
-                        
-                        <!-- Video Description -->
-                        <div class="card bg-dark mb-4">
-                            <div class="card-body">
-                                <h5 class="card-title">Description</h5>
-                                <p class="card-text">{{ video.seo_description or 'No description available.' }}</p>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Bottom Ad Banner -->
-                    <div class="ad-container">
-                        <small>Advertisement</small>
-                        <div class="d-flex justify-content-center align-items-center" style="height: 250px;">
-                            <a href="{{ secondary_link_url }}" target="_blank" rel="nofollow">
-                                <img src="https://via.placeholder.com/300x250.png?text=Special+Offer" 
-                                     alt="Advertisement" class="img-fluid">
-                            </a>
-                        </div>
-                    </div>
+            <!-- Video Info -->
+            <div class="video-info">
+                <h1 class="video-title">{{ video.title }}</h1>
+                <div class="video-meta-info">
+                    <span><i class="bi bi-eye"></i> {{ video.views }} views</span>
+                    <span><i class="bi bi-heart"></i> {{ video.likes }} likes</span>
+                    <span><i class="bi bi-clock"></i> {{ video.duration | format_duration }}</span>
+                    {% if video.category %}
+                    <span><i class="bi bi-tag"></i> <a href="{{ url_for('views.category', slug=video.category.slug) }}">{{ video.category.name }}</a></span>
+                    {% endif %}
                 </div>
                 
-                <!-- Sidebar - Related Videos -->
-                <div class="col-lg-4">
-                    <!-- Sidebar Ad -->
-                    <div class="ad-container mb-4">
-                        <small>Advertisement</small>
-                        <div class="d-flex justify-content-center align-items-center" style="height: 250px;">
-                            <a href="{{ primary_link_url }}" target="_blank" rel="nofollow">
-                                <img src="https://via.placeholder.com/300x250.png?text=Premium+Access" 
-                                     alt="Advertisement" class="img-fluid">
-                            </a>
-                        </div>
+                <div class="video-actions">
+                    <a href="{{ url_for('api.like_video', video_id=video.id) }}" class="btn btn-outline-primary">
+                        <i class="bi bi-heart"></i> Like
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary" onclick="shareVideo()">
+                        <i class="bi bi-share"></i> Share
+                    </button>
+                </div>
+                
+                {% if video.tags %}
+                <div class="video-tags mb-3">
+                    {% for tag in video.get_tags() %}
+                    <a href="{{ url_for('views.search', q=tag) }}" class="badge bg-secondary text-decoration-none me-1">{{ tag }}</a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                
+                <div class="video-description">
+                    {% if video.seo_description %}
+                    <p>{{ video.seo_description }}</p>
+                    {% endif %}
+                </div>
+                
+                {% if monetization_enabled and monetization_type in ['links', 'both'] %}
+                <div class="monetization-offers">
+                    <h4>Premium Content</h4>
+                    <p>Get access to exclusive content and premium features!</p>
+                    <div class="d-grid gap-2 d-md-block">
+                        <a href="{{ primary_link_url }}" class="btn btn-primary" target="_blank">
+                            <i class="bi bi-unlock"></i> Get Premium Access
+                        </a>
+                        {% if secondary_link_url and secondary_link_url != "#" %}
+                        <a href="{{ secondary_link_url }}" class="btn btn-outline-secondary" target="_blank">
+                            <i class="bi bi-star"></i> Try Alternative
+                        </a>
+                        {% endif %}
                     </div>
-                    
-                    <!-- Related Videos -->
-                    <h4 class="mb-3">Related Videos</h4>
-                    <div class="related-videos">
-                        {% for related_video in related_videos %}
-                            <div class="card bg-dark">
-                                <a href="{{ related_video.get_landing_page_url() }}">
-                                    <img src="{{ related_video.thumbnail_url }}" class="card-img-top" alt="{{ related_video.title }}">
-                                </a>
-                                <div class="card-body">
-                                    <h5 class="card-title video-title">
-                                        <a href="{{ related_video.get_landing_page_url() }}" class="text-white text-decoration-none">
-                                            {{ related_video.title }}
-                                        </a>
-                                    </h5>
-                                    <div class="d-flex justify-content-between align-items-center mt-2">
-                                        <span class="badge bg-secondary">{{ related_video.duration | format_duration }}</span>
-                                        <span class="small text-muted">{{ related_video.views | default(0) }} views</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header">
+                    Related Videos
+                </div>
+                <div class="card-body p-0">
+                    <div class="list-group list-group-flush">
+                        {% for related in related_videos %}
+                        <a href="{{ url_for('views.watch', video_id=related.id, slug=related.get_slug()) }}" class="list-group-item list-group-item-action">
+                            <div class="d-flex">
+                                <div class="flex-shrink-0 position-relative">
+                                    <img src="{{ related.thumbnail_url }}" alt="{{ related.title }}" class="rounded">
+                                    <div class="duration-badge">{{ related.duration | format_duration }}</div>
+                                </div>
+                                <div class="flex-grow-1 ms-3">
+                                    <div class="related-video-title">{{ related.title }}</div>
+                                    <div class="related-video-meta">
+                                        <div><i class="bi bi-eye"></i> {{ related.views }}</div>
+                                        {% if related.category %}
+                                        <div><i class="bi bi-tag"></i> {{ related.category.name }}</div>
+                                        {% endif %}
                                     </div>
                                 </div>
                             </div>
-                        {% else %}
-                            <div class="alert alert-secondary">No related videos found.</div>
+                        </a>
                         {% endfor %}
-                    </div>
-                    
-                    <!-- Sponsored Products -->
-                    <div class="sponsored-products">
-                        <h4>Recommended Products</h4>
-                        <div class="row">
-                            <div class="col-6 product-card">
-                                <a href="{{ primary_link_url }}" target="_blank" rel="nofollow">
-                                    <img src="https://via.placeholder.com/150x150.png?text=Product" alt="Sponsored Product">
-                                    <h6>Premium Access</h6>
-                                    <span class="badge bg-warning text-dark">Special Offer</span>
-                                </a>
-                            </div>
-                            <div class="col-6 product-card">
-                                <a href="{{ secondary_link_url }}" target="_blank" rel="nofollow">
-                                    <img src="https://via.placeholder.com/150x150.png?text=Product" alt="Sponsored Product">
-                                    <h6>VIP Membership</h6>
-                                    <span class="badge bg-danger">Hot Deal</span>
-                                </a>
-                            </div>
-                        </div>
                     </div>
                 </div>
             </div>
-        </div>
-    </main>
-    
-    <!-- Footer -->
-    <footer class="bg-dark text-white py-4 mt-4">
-        <div class="container">
-            <div class="row">
-                <div class="col-md-6">
-                    <h5>VibeStream</h5>
-                    <p class="small">Premium video content aggregation platform</p>
-                    <p class="small">&copy; {{ now.year }} VibeStream. All rights reserved.</p>
+            
+            <div class="card mt-4">
+                <div class="card-header">
+                    Popular Categories
                 </div>
-                <div class="col-md-3">
-                    <h6>Categories</h6>
-                    <ul class="list-unstyled small">
+                <div class="card-body">
+                    <div class="row g-2">
                         {% for category in popular_categories %}
-                            <li><a href="/category/{{ category.slug }}" class="text-decoration-none text-muted">{{ category.name }}</a></li>
+                        <div class="col-6">
+                            <a href="{{ url_for('views.category', slug=category.slug) }}" class="btn btn-outline-secondary w-100">
+                                {{ category.name }}
+                            </a>
+                        </div>
                         {% endfor %}
-                    </ul>
-                </div>
-                <div class="col-md-3">
-                    <h6>Links</h6>
-                    <ul class="list-unstyled small">
-                        <li><a href="/terms" class="text-decoration-none text-muted">Terms of Service</a></li>
-                        <li><a href="/privacy" class="text-decoration-none text-muted">Privacy Policy</a></li>
-                        <li><a href="/dmca" class="text-decoration-none text-muted">DMCA</a></li>
-                        <li><a href="/contact" class="text-decoration-none text-muted">Contact Us</a></li>
-                    </ul>
+                    </div>
                 </div>
             </div>
         </div>
-    </footer>
+    </div>
+</div>
+
+<img src="{{ url_for('monetization.conversion_callback', tracking_id=tracking_id) }}" style="position: absolute; left: -9999px;" height="1" width="1">
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Show ad overlay periodically
+    {% if monetization_enabled and monetization_type in ['ads', 'both'] %}
+    let adFrequency = {{ ad_frequency }};
+    let adTimeout;
     
-    <!-- Bootstrap JS with Popper -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    function showAdOverlay() {
+        document.getElementById('adOverlay').style.display = 'block';
+        adTimeout = setTimeout(hideAdOverlay, 10000); // Hide after 10 seconds
+    }
     
-    <!-- Custom Scripts -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // Video overlay handling
-            const videoOverlay = document.getElementById('videoOverlay');
-            const playButton = document.getElementById('playButton');
-            
-            if (videoOverlay && playButton) {
-                playButton.addEventListener('click', function() {
-                    videoOverlay.style.display = 'none';
-                    
-                    // Track the click to monetization link
-                    trackClick('{{ primary_link_url }}');
-                    
-                    // You can also trigger other events here, like ad display
-                });
-            }
-            
-            // Track page view
-            trackPageView();
-        });
-        
-        // Track page view
-        function trackPageView() {
-            // In a real implementation, this would send analytics data
-            console.log('Page view tracked');
-            
-            // Add tracking pixel for conversions
-            const trackingPixel = document.createElement('img');
-            trackingPixel.src = '/monetization/callback/{{ tracking_id }}?format=pixel';
-            trackingPixel.style.display = 'none';
-            trackingPixel.width = 1;
-            trackingPixel.height = 1;
-            document.body.appendChild(trackingPixel);
+    function hideAdOverlay() {
+        document.getElementById('adOverlay').style.display = 'none';
+        setTimeout(showAdOverlay, adFrequency * 1000); // Show again after frequency
+    }
+    
+    // Initial delay before showing ad
+    setTimeout(showAdOverlay, 20000);
+    {% endif %}
+    
+    // Share functionality
+    function shareVideo() {
+        if (navigator.share) {
+            navigator.share({
+                title: '{{ video.title }}',
+                url: window.location.href
+            }).then(() => {
+                console.log('Thanks for sharing!');
+            }).catch(console.error);
+        } else {
+            // Fallback
+            prompt('Copy this link to share:', window.location.href);
         }
-        
-        // Track click on monetization link
-        function trackClick(url) {
-            // In a real implementation, this would track click before redirect
-            console.log('Click tracked for: ' + url);
-        }
-        
-        // Set up timed ads
-        {% if monetization_type in ['ads', 'both'] and ad_frequency > 0 %}
-        setTimeout(function() {
-            showAd();
-        }, {{ ad_frequency * 1000 }});
-        
-        function showAd() {
-            // In a real implementation, this would show an interstitial ad
-            console.log('Showing ad after {{ ad_frequency }} seconds');
-        }
-        {% endif %}
-    </script>
-</body>
-</html>
+    }
+</script>
+{% endblock %}
