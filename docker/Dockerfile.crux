@@ -2,23 +2,26 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    build-essential \
+# Install dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
     libpq-dev \
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first for better caching
-COPY crux/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Copy Crux requirements
+COPY crux/requirements.txt ./crux/
 
-# Copy Crux application code
-COPY crux/ ./crux/
+# Install Python packages
+RUN pip install --no-cache-dir --upgrade pip wheel setuptools
+RUN pip install --no-cache-dir -r crux/requirements.txt
+
+# Copy application code
+COPY . .
 
 # Set environment variables
-ENV PYTHONPATH=/app
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
-# Command to run the Crux worker
-CMD ["python", "crux/worker.py"]
+# Start Crux worker
+CMD ["python", "-m", "crux.worker"]
