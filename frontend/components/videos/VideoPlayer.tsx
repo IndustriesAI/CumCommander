@@ -1,118 +1,110 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import videojs from 'video.js';
-import 'video.js/dist/video-js.css';
 import type Player from 'video.js/dist/types/player';
-import InterstitialAd from '../ads/InterstitialAd';
-import VideoAd from '../ads/VideoAd';
+import 'video.js/dist/video-js.css';
+import { Video } from '../../services/api';
 
 interface VideoPlayerProps {
-  embedUrl: string;
-  poster?: string;
+  video: Video;
   autoplay?: boolean;
-  showAds?: boolean;
+  onEnd?: () => void;
+  onTimeUpdate?: (currentTime: number) => void;
 }
 
-const VideoPlayer = ({ embedUrl, poster, autoplay = false, showAds = true }: VideoPlayerProps) => {
-  const videoRef = useRef<HTMLDivElement>(null);
+const VideoPlayer: React.FC<VideoPlayerProps> = ({
+  video,
+  autoplay = false,
+  onEnd,
+  onTimeUpdate
+}) => {
+  const videoRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<Player | null>(null);
-  const [showInterstitial, setShowInterstitial] = useState(false);
-  const [showVideoAd, setShowVideoAd] = useState(showAds);
-  
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
   useEffect(() => {
-    // Create a video element if not already created
-    if (!videoRef.current) return;
-    
-    // Clean up any existing player
-    if (playerRef.current) {
-      playerRef.current.dispose();
-      playerRef.current = null;
-    }
-    
-    // Create a placeholder video element
-    const videoElement = document.createElement('video-js');
-    videoElement.classList.add('vjs-big-play-centered');
-    videoRef.current.appendChild(videoElement);
-    
-    // Initialize the Video.js player
-    const player = videojs(videoElement, {
-      controls: true,
-      fluid: true,
-      responsive: true,
-      autoplay: autoplay,
-      poster: poster,
-      preload: 'auto',
-      playbackRates: [0.5, 1, 1.5, 2],
-      sources: [
-        {
-          src: embedUrl,
+    // Make sure Video.js player is only initialized once
+    if (!playerRef.current && videoRef.current) {
+      const videoElement = document.createElement('video-js');
+      videoElement.classList.add('vjs-big-play-centered');
+      videoRef.current.appendChild(videoElement);
+
+      const player = videojs(videoElement, {
+        autoplay: autoplay,
+        controls: true,
+        responsive: true,
+        fluid: true,
+        sources: [{
+          src: video.streamtape_url || '',
           type: 'video/mp4'
+        }],
+        poster: video.thumbnail_url || '',
+        preload: 'auto',
+        playbackRates: [0.5, 1, 1.5, 2],
+        controlBar: {
+          children: [
+            'playToggle',
+            'progressControl',
+            'currentTimeDisplay',
+            'timeDivider',
+            'durationDisplay',
+            'volumePanel',
+            'qualitySelector',
+            'fullscreenToggle'
+          ],
         }
-      ]
-    });
-    
-    // Set up event handlers
-    player.on('play', () => {
-      // Sometimes show an interstitial ad when starting playback
-      if (showAds && Math.random() < 0.3) {
-        player.pause();
-        setShowInterstitial(true);
-        
-        // Close interstitial after 5 seconds
-        setTimeout(() => {
-          setShowInterstitial(false);
-          player.play();
-        }, 5000);
-      }
-    });
-    
-    // Show video ad at random points during playback
-    player.on('timeupdate', () => {
-      const currentTime = player.currentTime();
-      // Show ad at ~30% through the video, only once
-      if (showAds && currentTime > player.duration() * 0.3 && currentTime < player.duration() * 0.31 && Math.random() < 0.5) {
-        player.pause();
-        setShowVideoAd(true);
-      }
-    });
-    
-    playerRef.current = player;
-    
-    // Clean up on unmount
+      }, () => {
+        console.log('Player initialized');
+      });
+
+      // Update state on player events
+      player.on('play', () => setIsPlaying(true));
+      player.on('pause', () => setIsPlaying(false));
+      player.on('timeupdate', () => {
+        const time = Math.floor(player.currentTime());
+        setCurrentTime(time);
+        if (onTimeUpdate) onTimeUpdate(time);
+      });
+      player.on('volumechange', () => setVolume(player.volume()));
+      player.on('fullscreenchange', () => setIsFullscreen(player.isFullscreen()));
+      player.on('loadedmetadata', () => setDuration(Math.floor(player.duration())));
+      player.on('ended', () => {
+        if (onEnd) onEnd();
+      });
+
+      playerRef.current = player;
+    }
+
+    // Cleanup function
     return () => {
       if (playerRef.current) {
         playerRef.current.dispose();
         playerRef.current = null;
       }
     };
-  }, [embedUrl, poster, autoplay, showAds]);
-  
-  const handleInterstitialClose = () => {
-    setShowInterstitial(false);
-    if (playerRef.current) {
-      playerRef.current.play();
+  }, [video.streamtape_url, video.thumbnail_url, autoplay, onEnd, onTimeUpdate]);
+
+  // Update player if video source changes
+  useEffect(() => {
+    if (playerRef.current && video.streamtape_url) {
+      playerRef.current.src([{
+        src: video.streamtape_url,
+        type: 'video/mp4'
+      }]);
+      playerRef.current.poster(video.thumbnail_url || '');
     }
-  };
-  
-  const handleVideoAdClose = () => {
-    setShowVideoAd(false);
-    if (playerRef.current) {
-      playerRef.current.play();
-    }
-  };
-  
+  }, [video.streamtape_url, video.thumbnail_url]);
+
   return (
-    <div className="relative">
-      <div ref={videoRef} className="video-player" />
+    <div className="video-player-container">
+      <div data-vjs-player>
+        <div ref={videoRef} className="video-player" />
+      </div>
       
-      {/* Interstitial Ad */}
-      {showInterstitial && (
-        <InterstitialAd onClose={handleInterstitialClose} />
-      )}
-      
-      {/* Video Ad */}
-      {showVideoAd && (
-        <VideoAd onClose={handleVideoAdClose} />
-      )}
+      {/* Optional: Custom controls can be added here */}
     </div>
   );
 };
