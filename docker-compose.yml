@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  # Flask backend API
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER}:${PGPASSWORD}@db:5432/${PGDATABASE}
+      - STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
+      - STREAMTAPE_KEY=${STREAMTAPE_KEY}
+      - FLASK_ENV=production
+    depends_on:
+      - db
+    volumes:
+      - ./:/app
+    networks:
+      - vibestream-network
+
+  # Next.js frontend
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://api:5000
+    depends_on:
+      - api
+    networks:
+      - vibestream-network
+
+  # PostgreSQL database
+  db:
+    image: postgres:14
+    restart: always
+    environment:
+      - POSTGRES_USER=${PGUSER}
+      - POSTGRES_PASSWORD=${PGPASSWORD}
+      - POSTGRES_DB=${PGDATABASE}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - vibestream-network
+
+  # Crux data processing service
+  crux:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.crux
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER}:${PGPASSWORD}@db:5432/${PGDATABASE}
+      - STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
+      - STREAMTAPE_KEY=${STREAMTAPE_KEY}
+    depends_on:
+      - db
+      - api
+    volumes:
+      - ./crux:/app/crux
+    networks:
+      - vibestream-network
+
+volumes:
+  postgres_data:
+
+networks:
+  vibestream-network:
+    driver: bridge
