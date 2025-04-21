@@ -76,23 +76,29 @@ def run_scheduler():
 
 def start_scheduler():
     """Start the scheduler in a background thread"""
-    # Define the scheduler function with direct access to the app
-    def scheduler_wrapper():
-        """Wrapper function to run the scheduler with direct app reference"""
-        from flask import current_app, _app_ctx_stack
+    try:
+        from flask import current_app
         
-        # Only start if we're in an application context
-        if _app_ctx_stack.top is not None:
-            # We have an application context
-            run_scheduler()
-        else:
-            logger.error("Cannot start scheduler: no application context available")
-    
-    # Start as a daemon thread
-    scheduler_thread = threading.Thread(target=scheduler_wrapper)
-    scheduler_thread.daemon = True  # Allow the thread to exit when the main program exits
-    scheduler_thread.start()
-    logger.info("Scheduler started in background thread")
+        # Define the scheduler function with direct access to the app
+        def scheduler_wrapper():
+            """Wrapper function to run the scheduler with direct app reference"""
+            try:
+                # Get a reference to the app
+                app = current_app._get_current_object()
+                
+                # Create an application context for the scheduler
+                with app.app_context():
+                    run_scheduler()
+            except Exception as e:
+                logger.error(f"Error in scheduler wrapper: {str(e)}")
+        
+        # Start as a daemon thread
+        scheduler_thread = threading.Thread(target=scheduler_wrapper)
+        scheduler_thread.daemon = True  # Allow the thread to exit when the main program exits
+        scheduler_thread.start()
+        logger.info("Scheduler started in background thread")
+    except Exception as e:
+        logger.error(f"Failed to start scheduler: {str(e)}")
 
 
 def run_on_startup():
