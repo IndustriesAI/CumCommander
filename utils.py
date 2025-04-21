@@ -6,11 +6,38 @@ import logging
 import requests
 from datetime import datetime
 from urllib.parse import urljoin, quote
+from flask import request
 from config import Config
 from app import db
 from models import Video, ProcessingQueue, Setting, Category
 
 logger = logging.getLogger(__name__)
+
+def get_client_ip():
+    """Get client IP address from request"""
+    if request.headers.get('X-Forwarded-For'):
+        # If behind a proxy, get the real IP
+        ip = request.headers.get('X-Forwarded-For').split(',')[0].strip()
+    else:
+        ip = request.remote_addr or '127.0.0.1'
+    return ip
+
+def get_country_from_ip(ip_address):
+    """Get country code from IP address using a geo-IP service"""
+    # Skip for localhost/private IPs
+    if ip_address in ('127.0.0.1', 'localhost') or ip_address.startswith('192.168.') or ip_address.startswith('10.'):
+        return 'US'  # Default to US for local development
+        
+    try:
+        # Use free IP API
+        response = requests.get(f"https://ipapi.co/{ip_address}/json/", timeout=5)
+        if response.status_code == 200:
+            data = response.json()
+            return data.get('country_code', 'XX')
+    except Exception as e:
+        logger.error(f"Error getting country from IP: {str(e)}")
+        
+    return 'XX'  # Unknown country code
 
 class RedTubeAPI:
     """Class for interacting with the RedTube API"""
