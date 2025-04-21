@@ -39,6 +39,133 @@ def get_country_from_ip(ip_address):
         
     return 'XX'  # Unknown country code
 
+def initialize_monetization_links():
+    """Initialize default monetization links"""
+    from app import db
+    from models import MonetizationLink
+    
+    # Check if links already exist
+    if MonetizationLink.query.count() > 0:
+        logger.info("Monetization links already exist, skipping initialization.")
+        return
+    
+    logger.info("Initializing monetization links...")
+    
+    # Create default monetization links
+    default_links = [
+        {
+            'name': 'Adult Affiliate Network',
+            'base_url': 'https://track.adultsiteaffiliate.com/AFFILIATE_ID/click',
+            'affiliate_id': 'demo123',
+            'tracking_params': json.dumps({
+                'offer_id': 'default',
+                'source': 'vibestream'
+            })
+        },
+        {
+            'name': 'Live Cam Affiliate',
+            'base_url': 'https://livecamtracker.com/click',
+            'affiliate_id': 'demo456',
+            'tracking_params': json.dumps({
+                'program': 'livecam',
+                'source': 'vibestream'
+            })
+        },
+        {
+            'name': 'Dating Affiliate Network',
+            'base_url': 'https://datinglead.com/go',
+            'affiliate_id': 'demo789',
+            'tracking_params': json.dumps({
+                'program': 'dating',
+                'source': 'vibestream'
+            })
+        }
+    ]
+    
+    for link_data in default_links:
+        link = MonetizationLink(
+            name=link_data['name'],
+            base_url=link_data['base_url'],
+            affiliate_id=link_data['affiliate_id'],
+            is_active=True
+        )
+        link.tracking_params = link_data['tracking_params']
+        db.session.add(link)
+    
+    db.session.commit()
+    logger.info(f"Created {len(default_links)} default monetization links.")
+
+def initialize_geo_targeting():
+    """Initialize default geographic targeting rules"""
+    from app import db
+    from models import GeoTargeting, MonetizationLink
+    
+    # Check if rules already exist
+    if GeoTargeting.query.count() > 0:
+        logger.info("Geo-targeting rules already exist, skipping initialization.")
+        return
+    
+    # Get links
+    links = MonetizationLink.query.all()
+    if not links:
+        logger.info("No monetization links found, skipping geo-targeting initialization.")
+        return
+    
+    logger.info("Initializing geo-targeting rules...")
+    
+    # Create default rules for major countries
+    countries = [
+        ('US', 10),  # United States
+        ('GB', 9),   # United Kingdom
+        ('CA', 8),   # Canada
+        ('AU', 7),   # Australia
+        ('DE', 6),   # Germany
+        ('FR', 5),   # France
+        ('IT', 4),   # Italy
+        ('ES', 3),   # Spain
+        ('IN', 2),   # India
+        ('BR', 1)    # Brazil
+    ]
+    
+    # Distribute countries across available links
+    link_count = len(links)
+    
+    for i, (country_code, priority) in enumerate(countries):
+        link = links[i % link_count]  # Cycle through links
+        
+        rule = GeoTargeting(
+            country_code=country_code,
+            link_id=link.id,
+            priority=priority,
+            is_active=True
+        )
+        
+        db.session.add(rule)
+    
+    db.session.commit()
+    logger.info(f"Created {len(countries)} default geo-targeting rules.")
+
+def generate_seo_content_for_videos():
+    """Generate SEO-optimized titles and descriptions for existing videos"""
+    from app import db
+    from models import Video
+    
+    videos = Video.query.filter(
+        (Video.seo_title == None) | (Video.seo_description == None)
+    ).all()
+    
+    if not videos:
+        logger.info("No videos need SEO content generation.")
+        return
+    
+    logger.info(f"Generating SEO content for {len(videos)} videos...")
+    
+    for video in videos:
+        video.generate_seo_content()
+    
+    db.session.commit()
+    logger.info("SEO content generation complete.")
+
 class RedTubeAPI:
     """Class for interacting with the RedTube API"""
     

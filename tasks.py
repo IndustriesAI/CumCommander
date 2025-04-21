@@ -34,11 +34,22 @@ def start_scheduler():
 
 def run_on_startup():
     """Run tasks on application startup"""
-    from utils import initialize_categories, initialize_settings
+    from utils import (
+        initialize_categories, initialize_settings,
+        initialize_monetization_links, initialize_geo_targeting,
+        generate_seo_content_for_videos
+    )
     
     # Initialize categories and settings
     initialize_categories()
     initialize_settings()
+    
+    # Initialize monetization features
+    initialize_monetization_links()
+    initialize_geo_targeting()
+    
+    # Generate SEO content for existing videos
+    generate_seo_content_for_videos()
     
     # Start the scheduler
     start_scheduler()
