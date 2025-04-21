@@ -1,11 +1,44 @@
 """
-VibeStream - Simple Flask Application
-This file is used for demonstration purposes
+VibeStream - Flask Application
 """
-from flask import Flask, jsonify
+import os
+from flask import Flask, jsonify, request
+from flask_sqlalchemy import SQLAlchemy
+from flask_login import LoginManager
+import logging
 
+# Create and configure the app
 app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "dev-key-for-vibestream")
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL")
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_recycle": 300,
+    "pool_pre_ping": True,
+}
 
+# Initialize extensions
+db = SQLAlchemy(app)
+login_manager = LoginManager(app)
+login_manager.login_view = "auth.login"
+
+# Configure logging
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+
+# Define user loader function
+@login_manager.user_loader
+def load_user(user_id):
+    from models import User
+    return User.query.get(int(user_id))
+
+# Import API routes
+from views import api_bp
+app.register_blueprint(api_bp, url_prefix="/api")
+
+# Root route
 @app.route('/')
 def home():
     return jsonify({
@@ -13,47 +46,9 @@ def home():
         "message": "VibeStream API is running"
     })
 
-@app.route('/api/categories')
-def categories():
-    return jsonify({
-        "status": "ok",
-        "data": [
-            {"id": 1, "name": "Amateur", "slug": "amateur"},
-            {"id": 2, "name": "Asian", "slug": "asian"},
-            {"id": 3, "name": "Blonde", "slug": "blonde"},
-            {"id": 4, "name": "Brunette", "slug": "brunette"}
-        ]
-    })
-
-@app.route('/api/videos')
-def videos():
-    return jsonify({
-        "status": "ok",
-        "data": {
-            "items": [
-                {
-                    "id": 1,
-                    "title": "Sample Video 1",
-                    "duration": 180,
-                    "thumbnail_url": "https://example.com/thumb1.jpg",
-                    "views": 1250,
-                    "likes": 85
-                },
-                {
-                    "id": 2,
-                    "title": "Sample Video 2",
-                    "duration": 240,
-                    "thumbnail_url": "https://example.com/thumb2.jpg",
-                    "views": 980,
-                    "likes": 65
-                }
-            ],
-            "total": 2,
-            "page": 1,
-            "per_page": 10,
-            "total_pages": 1
-        }
-    })
+# Create database tables
+with app.app_context():
+    db.create_all()
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
