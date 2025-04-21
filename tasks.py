@@ -25,8 +25,8 @@ def run_scheduler():
             process_video_queue()
     
     # Schedule tasks with context wrappers
-    schedule.every(15).minutes.do(fetch_videos_with_context)
-    schedule.every(5).minutes.do(process_queue_with_context)
+    schedule.every(5).minutes.do(fetch_videos_with_context)  # Fetch videos every 5 minutes for faster testing
+    schedule.every(2).minutes.do(process_queue_with_context)  # Process queue every 2 minutes for faster testing
     
     logger.info("Scheduler started")
     

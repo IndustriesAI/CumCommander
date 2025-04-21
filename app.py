@@ -1,49 +1,59 @@
-import os
-from datetime import datetime
-from flask import Flask
-from flask_login import LoginManager
-from werkzeug.middleware.proxy_fix import ProxyFix
+"""
+VibeStream - Simple Flask Application
+This file is used for demonstration purposes
+"""
+from flask import Flask, jsonify
 
-# Import the SQLAlchemy instance from models.py
-from models import db, User
-
-# Initialize Flask app
 app = Flask(__name__)
 
-# App configuration
-app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get("DATABASE_URL")
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
-    "pool_recycle": 300,
-    "pool_pre_ping": True,
-}
-app.secret_key = os.environ.get("SESSION_SECRET", "0367940af8c71018da05f897")
+@app.route('/')
+def home():
+    return jsonify({
+        "status": "ok",
+        "message": "VibeStream API is running"
+    })
 
-# Enable proxies
-app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+@app.route('/api/categories')
+def categories():
+    return jsonify({
+        "status": "ok",
+        "data": [
+            {"id": 1, "name": "Amateur", "slug": "amateur"},
+            {"id": 2, "name": "Asian", "slug": "asian"},
+            {"id": 3, "name": "Blonde", "slug": "blonde"},
+            {"id": 4, "name": "Brunette", "slug": "brunette"}
+        ]
+    })
 
-# Initialize database with the app
-db.init_app(app)
+@app.route('/api/videos')
+def videos():
+    return jsonify({
+        "status": "ok",
+        "data": {
+            "items": [
+                {
+                    "id": 1,
+                    "title": "Sample Video 1",
+                    "duration": 180,
+                    "thumbnail_url": "https://example.com/thumb1.jpg",
+                    "views": 1250,
+                    "likes": 85
+                },
+                {
+                    "id": 2,
+                    "title": "Sample Video 2",
+                    "duration": 240,
+                    "thumbnail_url": "https://example.com/thumb2.jpg",
+                    "views": 980,
+                    "likes": 65
+                }
+            ],
+            "total": 2,
+            "page": 1,
+            "per_page": 10,
+            "total_pages": 1
+        }
+    })
 
-# Create all tables
-with app.app_context():
-    db.create_all()
-
-# Initialize login manager
-login_manager = LoginManager()
-login_manager.init_app(app)
-login_manager.login_view = 'auth.login'
-
-@login_manager.user_loader
-def load_user(user_id):
-    return User.query.get(int(user_id))
-
-# Add template filters
-@app.template_filter('format_date')
-def format_date(date, format='%Y-%m-%d'):
-    """Format a date using strftime"""
-    if date is None:
-        return ""
-    if isinstance(date, datetime):
-        return date.strftime(format)
-    return date
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=True)

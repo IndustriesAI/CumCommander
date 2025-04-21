@@ -1,43 +1,46 @@
 """
 VibeStream - Configuration
+FastAPI version
 """
 import os
 import secrets
 import logging
+from pydantic_settings import BaseSettings
 
-class Config:
-    """Configuration class for the application"""
-    # Database configuration
-    SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL")
-    SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        "pool_recycle": 300,
-        "pool_pre_ping": True,
-    }
+class Config(BaseSettings):
+    """Application configuration"""
+    # Database
+    DATABASE_URL: str = os.environ.get("DATABASE_URL", "")
     
-    # StreamTape API configuration
-    STREAMTAPE_LOGIN = os.environ.get("STREAMTAPE_LOGIN", "")
-    STREAMTAPE_KEY = os.environ.get("STREAMTAPE_KEY", "")
-    STREAMTAPE_BASE_URL = "https://api.streamtape.com"
+    # External APIs
+    STREAMTAPE_LOGIN: str = os.environ.get("STREAMTAPE_LOGIN", "")
+    STREAMTAPE_KEY: str = os.environ.get("STREAMTAPE_KEY", "")
+    STREAMTAPE_BASE_URL: str = "https://api.streamtape.com"
     
-    # RedTube API configuration
-    REDTUBE_BASE_URL = "https://api.redtube.com"
+    REDTUBE_BASE_URL: str = "https://api.redtube.com"
     
-    # API request configuration
-    REQUEST_DELAY = int(os.environ.get("REQUEST_DELAY", 2))  # seconds between API calls
+    # API settings
+    REQUEST_DELAY: int = int(os.environ.get("REQUEST_DELAY", "2"))  # seconds between API calls
+    MAX_VIDEOS_PER_RUN: int = int(os.environ.get("MAX_VIDEOS_PER_RUN", "10"))
     
-    # Video processing configuration
-    MAX_VIDEOS_PER_RUN = int(os.environ.get("MAX_VIDEOS_PER_RUN", 10))
-    DEFAULT_CATEGORIES = [
+    # Default categories
+    DEFAULT_CATEGORIES: list = [
         "amateur", "asian", "blonde", "brunette", "ebony",
         "latina", "lesbian", "milf", "teen", "anal"
     ]
     
-    # Security configuration
-    SECRET_KEY = os.environ.get("SECRET_KEY", secrets.token_hex(16))
-    SESSION_TYPE = "filesystem"
-    DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
+    # Auth
+    SECRET_KEY: str = os.environ.get("SECRET_KEY", secrets.token_hex(16))
     
-    # Logging configuration
-    LOG_FILE = "vibestream.log"
-    LOG_LEVEL = getattr(logging, os.environ.get("LOG_LEVEL", "INFO"))
+    # App settings
+    DEBUG: bool = os.environ.get("DEBUG", "True").lower() == "true"
+    
+    # Logging
+    LOG_FILE: str = "vibestream.log"
+    LOG_LEVEL: int = getattr(logging, os.environ.get("LOG_LEVEL", "INFO"))
+    
+    class Config:
+        env_file = ".env"
+        
+# Create config instance
+config = Config()

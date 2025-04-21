@@ -1,29 +1,32 @@
 import axios from 'axios';
 
-// API base URL
+// Base API URL
 const API_URL = '/api';
 
-// Create axios instance
-const api = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+// API Type Definitions
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  is_active: boolean;
+  video_count?: number;
+  created_at: string;
+}
 
-// Types
 export interface Video {
   id: number;
   source_id: string;
   source_platform: string;
   title: string;
-  duration?: number;
+  duration: number;
   source_url?: string;
-  thumbnail_url?: string;
+  thumbnail_url: string;
   streamtape_url?: string;
   streamtape_id?: string;
   embed_code?: string;
-  category_id?: number;
+  category_id: number;
+  category?: Category;
   tags?: string[];
   views: number;
   likes: number;
@@ -34,139 +37,214 @@ export interface Video {
   is_trending: boolean;
   seo_title?: string;
   seo_description?: string;
-  category?: Category;
-  monetizations?: VideoMonetization[];
-  get_slug?: string;
-}
-
-export interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string;
-  is_active: boolean;
-  created_at: string;
-}
-
-export interface VideoMonetization {
-  id: number;
-  video_id: number;
-  monetization_type: string;
-  ad_frequency: number;
-  primary_link?: MonetizationLink;
-  secondary_link?: MonetizationLink;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface MonetizationLink {
-  id: number;
-  name: string;
-  base_url: string;
-  affiliate_id?: string;
-  tracking_params?: Record<string, string>;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  get_redirect_url?: string;
 }
 
 export interface PaginatedResponse<T> {
   items: T[];
+  total: number;
   page: number;
   per_page: number;
-  total: number;
   total_pages: number;
 }
 
+export interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  message?: string;
+  error?: string;
+}
+
+export interface LikeResponse {
+  success: boolean;
+  likes: number;
+  message?: string;
+}
+
+// API Service Implementation
+const handleApiError = (error: any) => {
+  console.error('API Error:', error);
+  
+  if (error.response) {
+    // Server responded with error
+    const errorMessage = error.response.data?.error || error.response.data?.message || 'Server error';
+    throw new Error(errorMessage);
+  } else if (error.request) {
+    // Request made but no response
+    throw new Error('No response from server. Please check your connection.');
+  } else {
+    // Error setting up request
+    throw new Error(error.message || 'Request failed. Please try again.');
+  }
+};
+
 // Videos API
 export const videosApi = {
-  // Get videos with pagination
-  getVideos: async (page = 1, perPage = 24): Promise<PaginatedResponse<Video>> => {
-    const response = await api.get('/videos', {
-      params: { page, per_page: perPage },
-    });
-    return response.data;
+  // Get videos with pagination and filtering
+  async getVideos(
+    page = 1,
+    per_page = 20,
+    category_id?: number,
+    search?: string,
+    sort_by = 'created_at'
+  ): Promise<PaginatedResponse<Video>> {
+    try {
+      const params: any = { page, per_page, sort_by };
+      if (category_id) params.category_id = category_id;
+      if (search) params.search = search;
+
+      const response = await axios.get(`${API_URL}/videos`, { params });
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        per_page: 20,
+        total_pages: 0
+      };
+    }
   },
-  
-  // Get featured videos
-  getFeaturedVideos: async (page = 1, perPage = 8): Promise<PaginatedResponse<Video>> => {
-    const response = await api.get('/videos/featured', {
-      params: { page, per_page: perPage },
-    });
-    return response.data;
-  },
-  
+
   // Get trending videos
-  getTrendingVideos: async (page = 1, perPage = 24): Promise<PaginatedResponse<Video>> => {
-    const response = await api.get('/videos/trending', {
-      params: { page, per_page: perPage },
-    });
-    return response.data;
+  async getTrendingVideos(limit = 8): Promise<Video[]> {
+    try {
+      const response = await axios.get(`${API_URL}/trending`, { params: { limit } });
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return [];
+    }
   },
-  
+
   // Get newest videos
-  getNewestVideos: async (page = 1, perPage = 24): Promise<PaginatedResponse<Video>> => {
-    const response = await api.get('/videos/newest', {
-      params: { page, per_page: perPage },
-    });
-    return response.data;
+  async getNewestVideos(limit = 8): Promise<Video[]> {
+    try {
+      const response = await axios.get(`${API_URL}/newest`, { params: { limit } });
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return [];
+    }
   },
-  
-  // Get a single video by ID
-  getVideo: async (id: string | number): Promise<Video> => {
-    const response = await api.get(`/videos/${id}`);
-    return response.data;
+
+  // Get featured videos
+  async getFeaturedVideos(limit = 5): Promise<Video[]> {
+    try {
+      const response = await axios.get(`${API_URL}/featured`, { params: { limit } });
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return [];
+    }
   },
-  
+
+  // Get a specific video
+  async getVideo(id: number): Promise<Video> {
+    try {
+      const response = await axios.get(`${API_URL}/videos/${id}`);
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      throw error;
+    }
+  },
+
   // Get related videos
-  getRelatedVideos: async (videoId: number | string, categoryId?: number, limit = 8): Promise<Video[]> => {
-    const response = await api.get(`/videos/${videoId}/related`, {
-      params: { category_id: categoryId, limit },
-    });
-    return response.data;
+  async getRelatedVideos(videoId: number, limit = 8): Promise<Video[]> {
+    try {
+      const response = await axios.get(`${API_URL}/videos/${videoId}/related`, {
+        params: { limit }
+      });
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return [];
+    }
   },
-  
+
   // Like a video
-  likeVideo: async (videoId: number | string): Promise<void> => {
-    await api.post(`/videos/${videoId}/like`);
-  },
-  
-  // Search videos
-  searchVideos: async (query: string, page = 1, perPage = 24): Promise<PaginatedResponse<Video>> => {
-    const response = await api.get('/search', {
-      params: { q: query, page, per_page: perPage },
-    });
-    return response.data;
-  },
+  async likeVideo(videoId: number): Promise<LikeResponse> {
+    try {
+      const response = await axios.post(`${API_URL}/videos/${videoId}/like`);
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return { success: false, likes: 0, message: 'Failed to like video' };
+    }
+  }
 };
 
 // Categories API
 export const categoriesApi = {
   // Get all categories
-  getCategories: async (): Promise<Category[]> => {
-    const response = await api.get('/categories');
-    return response.data;
+  async getCategories(): Promise<Category[]> {
+    try {
+      const response = await axios.get(`${API_URL}/categories`);
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return [];
+    }
   },
-  
-  // Get a single category by slug
-  getCategory: async (slug: string): Promise<Category> => {
-    const response = await api.get(`/categories/${slug}`);
-    return response.data;
+
+  // Get a specific category
+  async getCategory(slug: string): Promise<Category> {
+    try {
+      const response = await axios.get(`${API_URL}/categories/${slug}`);
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      throw error;
+    }
   },
-  
+
   // Get videos in a category
-  getCategoryVideos: async (
+  async getCategoryVideos(
     slug: string,
     page = 1,
-    perPage = 24
-  ): Promise<PaginatedResponse<Video>> => {
-    const response = await api.get(`/categories/${slug}/videos`, {
-      params: { page, per_page: perPage },
-    });
-    return response.data;
-  },
+    per_page = 20
+  ): Promise<PaginatedResponse<Video>> {
+    try {
+      const response = await axios.get(`${API_URL}/categories/${slug}/videos`, {
+        params: { page, per_page }
+      });
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        per_page: 20,
+        total_pages: 0
+      };
+    }
+  }
 };
 
-export default api;
+// Search API
+export const searchApi = {
+  // Search videos
+  async searchVideos(
+    query: string,
+    page = 1,
+    per_page = 20
+  ): Promise<PaginatedResponse<Video>> {
+    try {
+      const response = await axios.get(`${API_URL}/search`, {
+        params: { q: query, page, per_page }
+      });
+      return response.data;
+    } catch (error) {
+      handleApiError(error);
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        per_page: 20,
+        total_pages: 0
+      };
+    }
+  }
+};

@@ -1,691 +1,362 @@
+"""
+VibeStream - Utility Functions
+FastAPI version
+"""
+import os
 import logging
-import json
-import uuid
-import time
 import requests
-from flask import request
+import json
+import time
+import threading
 from datetime import datetime
-from models import db, Video, Category, ProcessingQueue, Setting, MonetizationLink, GeoTargeting
+from sqlalchemy import desc, or_
+from sqlalchemy.orm import Session
 
-logger = logging.getLogger(__name__)
+from models import Video, Category, ProcessingQueue, Setting
+from config import Config
 
-def get_client_ip():
-    """Get client IP address from request"""
-    if request.headers.get('X-Forwarded-For'):
-        return request.headers.get('X-Forwarded-For').split(',')[0].strip()
-    return request.remote_addr
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    filename=Config.LOG_FILE if hasattr(Config, 'LOG_FILE') else None
+)
 
-def get_country_from_ip(ip_address):
-    """Get country code from IP address using a geo-IP service"""
-    # This would normally call a geo-IP service
-    # For demo purposes, return a default country code
-    return "US"
-
-def initialize_monetization_links():
-    """Initialize default monetization links"""
-    # Check if we already have links
-    if MonetizationLink.query.count() > 0:
-        return
+# Queue processing and video fetching
+def setup_background_tasks():
+    """Setup background tasks"""
+    import schedule
     
-    # Create some default monetization links
-    default_links = [
-        {
-            'name': 'Adult Site 1',
-            'base_url': 'https://example.com/redirect?ref=AFFILIATE_ID',
-            'affiliate_id': 'demo1',
-            'tracking_params': {
-                'utm_source': 'vibestream',
-                'utm_medium': 'referral'
-            }
-        },
-        {
-            'name': 'Adult Site 2',
-            'base_url': 'https://example2.com/join?ref=AFFILIATE_ID',
-            'affiliate_id': 'demo2',
-            'tracking_params': {
-                'utm_source': 'vibestream',
-                'utm_medium': 'referral'
-            }
-        }
-    ]
+    # Schedule tasks
+    schedule.every(2).minutes.do(process_queue_with_context)
     
-    for link_data in default_links:
-        link = MonetizationLink(
-            name=link_data['name'],
-            base_url=link_data['base_url'],
-            affiliate_id=link_data['affiliate_id'],
-            is_active=True
+    # Get fetch interval from settings
+    with Session() as db:
+        setting = db.query(Setting).filter(Setting.key == "fetch_interval_hours").first()
+        if setting:
+            try:
+                interval_hours = int(setting.value)
+                schedule.every(interval_hours).hours.do(fetch_videos_with_context)
+            except ValueError:
+                schedule.every(12).hours.do(fetch_videos_with_context)
+        else:
+            # Default: 12 hours
+            schedule.every(12).hours.do(fetch_videos_with_context)
+    
+    # Run scheduler in background thread
+    def run_scheduler():
+        while True:
+            schedule.run_pending()
+            time.sleep(1)
+    
+    scheduler_thread = threading.Thread(target=run_scheduler, daemon=True)
+    scheduler_thread.start()
+    
+    logging.info("Background tasks scheduled")
+
+def process_queue_with_context():
+    """Process queue with database context"""
+    with Session() as db:
+        process_queue(db)
+
+def fetch_videos_with_context():
+    """Fetch videos with database context"""
+    with Session() as db:
+        fetch_videos(db)
+
+def fetch_videos(db: Session):
+    """Fetch videos from external sources and add to processing queue"""
+    logging.info("Fetching videos from RedTube API")
+    
+    # Get categories
+    categories = db.query(Category).filter(Category.is_active == True).all()
+    
+    # Map category names to IDs
+    category_map = {}
+    for category in categories:
+        category_map[category.name.lower()] = category.id
+    
+    # Add default categories if they don't exist
+    for cat_name in Config.DEFAULT_CATEGORIES:
+        if cat_name.lower() not in category_map:
+            # Create category
+            new_category = Category(
+                name=cat_name.capitalize(),
+                slug=cat_name.lower(),
+                is_active=True
+            )
+            db.add(new_category)
+            db.commit()
+            db.refresh(new_category)
+            
+            # Add to map
+            category_map[cat_name.lower()] = new_category.id
+    
+    # Add videos to queue
+    videos_added = 0
+    videos_skipped = 0
+    
+    # Get videos from RedTube API
+    try:
+        # Get videos
+        response = requests.get(
+            f"{Config.REDTUBE_BASE_URL}/",
+            params={
+                "data": "redtube.Videos.searchVideos",
+                "output": "json",
+                "thumbsize": "medium",
+                "ordering": "mostviewed",
+                "period": "weekly",
+                "page": 1,
+                "count": Config.MAX_VIDEOS_PER_RUN
+            },
+            timeout=10
         )
-        link.set_tracking_params(link_data['tracking_params'])
-        db.session.add(link)
+        
+        if response.status_code == 200:
+            data = response.json()
+            videos = data.get("videos", [])
+            
+            for video in videos:
+                video_data = video.get("video", {})
+                video_id = video_data.get("video_id")
+                
+                if video_id:
+                    # Check if video already exists or in queue
+                    existing_video = db.query(Video).filter(Video.source_id == video_id).first()
+                    existing_queue = db.query(ProcessingQueue).filter(ProcessingQueue.source_id == video_id).first()
+                    
+                    if not existing_video and not existing_queue:
+                        # Get category
+                        video_category = None
+                        tags = video_data.get("tags", [])
+                        
+                        for tag in tags:
+                            tag_name = tag.get("tag_name", "").lower()
+                            if tag_name in category_map:
+                                video_category = category_map[tag_name]
+                                break
+                        
+                        # Use default category if none found
+                        if not video_category and Config.DEFAULT_CATEGORIES:
+                            video_category = category_map[Config.DEFAULT_CATEGORIES[0].lower()]
+                        
+                        # Add to queue
+                        queue_item = ProcessingQueue(
+                            source_id=video_id,
+                            source_platform="redtube",
+                            source_url=f"https://www.redtube.com/{video_id}",
+                            category_id=video_category
+                        )
+                        
+                        db.add(queue_item)
+                        videos_added += 1
+                    else:
+                        videos_skipped += 1
+        
+        db.commit()
+        logging.info(f"Added {videos_added} videos to the queue")
+        
+        if videos_skipped > 0:
+            logging.info(f"Skipped {videos_skipped} videos (already exist)")
     
-    db.session.commit()
-    logger.info(f"Initialized {len(default_links)} default monetization links")
+    except Exception as e:
+        logging.error(f"Error fetching videos: {str(e)}")
+        return False
+    
+    return True
 
-def initialize_geo_targeting():
-    """Initialize default geographic targeting rules"""
-    # Check if we already have geo targeting rules
-    if GeoTargeting.query.count() > 0:
+def process_queue(db: Session):
+    """Process videos in the queue"""
+    # Get pending items from queue
+    queue_items = db.query(ProcessingQueue).filter(
+        ProcessingQueue.processed_at == None
+    ).order_by(ProcessingQueue.created_at.asc()).limit(5).all()
+    
+    if not queue_items:
         return
     
-    # Get first monetization link
-    link = MonetizationLink.query.first()
-    if not link:
-        return
-    
-    # Create some default geo targeting rules
-    default_rules = [
-        {'country_code': 'US', 'priority': 100},
-        {'country_code': 'CA', 'priority': 90},
-        {'country_code': 'GB', 'priority': 80},
-        {'country_code': 'AU', 'priority': 70}
-    ]
-    
-    for rule_data in default_rules:
-        rule = GeoTargeting(
-            country_code=rule_data['country_code'],
-            link_id=link.id,
-            priority=rule_data['priority'],
-            is_active=True
-        )
-        db.session.add(rule)
-    
-    db.session.commit()
-    logger.info(f"Initialized {len(default_rules)} default geo-targeting rules")
-
-def generate_seo_content_for_videos():
-    """Generate SEO-optimized titles and descriptions for existing videos"""
-    videos = Video.query.filter(
-        (Video.seo_title.is_(None)) | (Video.seo_description.is_(None))
-    ).all()
-    
-    count = 0
-    for video in videos:
-        video.generate_seo_content()
-        count += 1
-    
-    if count > 0:
-        db.session.commit()
-        logger.info(f"Generated SEO content for {count} videos")
-
-class RedTubeAPI:
-    """Class for interacting with the RedTube API"""
-    
-    @staticmethod
-    def search_videos(category=None, tags=None, page=1, count=20):
-        """Search for videos on RedTube"""
-        from config import Config
-        import requests
-        
-        logger.info(f"Searching RedTube videos: category={category}, page={page}, count={count}")
-        
-        # Build API URL
-        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Videos.searchVideos"
-        
-        # Build parameters
-        params = {
-            'output': 'json',
-            'thumbsize': 'medium',
-            'page': page,
-            'count': count
-        }
-        
-        if category:
-            params['category'] = category
-            
-        if tags:
-            if isinstance(tags, list):
-                params['tags[]'] = tags
-            else:
-                params['tags[]'] = [tags]
-        
-        try:
-            # Make API request
-            response = requests.get(api_url, params=params, timeout=10)
-            response.raise_for_status()  # Raise exception for 4XX/5XX responses
-            
-            data = response.json()
-            
-            # Check if videos exist in response
-            if not data or 'videos' not in data:
-                logger.error(f"No videos found in API response for category {category}")
-                return {'videos': [], 'count': 0, 'page': page, 'total_pages': 0}
-            
-            # Process videos
-            videos = []
-            for video_data in data['videos']:
-                video = video_data.get('video', {})
-                if not video:
-                    continue
-                
-                # Extract relevant data
-                videos.append({
-                    'id': video.get('video_id', ''),
-                    'title': video.get('title', ''),
-                    'duration': int(video.get('duration', '0')),
-                    'url': video.get('url', ''),
-                    'thumbnail': video.get('thumb', ''),
-                    'category': video.get('category', ''),
-                    'tags': video.get('tags', []),
-                    'views': int(video.get('views', '0')),
-                    'rating': float(video.get('rating', '0'))
-                })
-            
-            return {
-                'videos': videos,
-                'count': len(videos),
-                'page': page,
-                'total_pages': data.get('count', 1) // count + 1  # Estimate total pages
-            }
-            
-        except Exception as e:
-            logger.exception(f"Error fetching videos from RedTube API: {e}")
-            # Return empty result on error
-            return {'videos': [], 'count': 0, 'page': page, 'total_pages': 0}
-    
-    @staticmethod
-    def get_video_details(video_id):
-        """Get detailed information for a specific video"""
-        from config import Config
-        import requests
-        
-        logger.info(f"Fetching video details for ID {video_id}")
-        
-        # Build API URL
-        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Videos.getVideoById"
-        
-        # Build parameters
-        params = {
-            'video_id': video_id,
-            'output': 'json',
-            'thumbsize': 'medium'
-        }
-        
-        try:
-            # Make API request
-            response = requests.get(api_url, params=params, timeout=10)
-            response.raise_for_status()  # Raise exception for 4XX/5XX responses
-            
-            data = response.json()
-            
-            # Check if video exists in response
-            if not data or 'video' not in data:
-                logger.error(f"Video {video_id} not found in API response")
-                return None
-            
-            video = data['video']
-            
-            # Extract relevant data
-            return {
-                'id': video.get('video_id', ''),
-                'title': video.get('title', ''),
-                'duration': int(video.get('duration', '0')),
-                'url': video.get('url', ''),
-                'thumbnail': video.get('thumb', ''),
-                'category': video.get('category', ''),
-                'tags': video.get('tags', []),
-                'views': int(video.get('views', '0')),
-                'rating': float(video.get('rating', '0'))
-            }
-            
-        except Exception as e:
-            logger.exception(f"Error fetching video details from RedTube API: {e}")
-            return None
-    
-    @staticmethod
-    def get_categories():
-        """Get available categories"""
-        from config import Config
-        import requests
-        
-        logger.info("Fetching categories from RedTube API")
-        
-        # Build API URL
-        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Categories.getCategoriesList"
-        
-        # Build parameters
-        params = {
-            'output': 'json'
-        }
-        
-        try:
-            # Make API request
-            response = requests.get(api_url, params=params, timeout=10)
-            response.raise_for_status()  # Raise exception for 4XX/5XX responses
-            
-            data = response.json()
-            
-            # Check if categories exist in response
-            if not data or 'categories' not in data:
-                logger.error("No categories found in API response")
-                return Config.DEFAULT_CATEGORIES
-            
-            # Extract category names
-            categories = []
-            for category in data['categories']:
-                if 'category' in category:
-                    categories.append(category['category'].lower())
-            
-            if not categories:
-                logger.warning("No categories found, using defaults")
-                return Config.DEFAULT_CATEGORIES
-                
-            return categories
-            
-        except Exception as e:
-            logger.exception(f"Error fetching categories from RedTube API: {e}")
-            return Config.DEFAULT_CATEGORIES
-    
-    @staticmethod
-    def get_tags():
-        """Get popular tags"""
-        from config import Config
-        import requests
-        
-        logger.info("Fetching tags from RedTube API")
-        
-        # Build API URL
-        api_url = f"{Config.REDTUBE_BASE_URL}/?data=redtube.Tags.getTagList"
-        
-        # Build parameters
-        params = {
-            'output': 'json'
-        }
-        
-        try:
-            # Make API request
-            response = requests.get(api_url, params=params, timeout=10)
-            response.raise_for_status()  # Raise exception for 4XX/5XX responses
-            
-            data = response.json()
-            
-            # Check if tags exist in response
-            if not data or 'tags' not in data:
-                logger.error("No tags found in API response")
-                return ["amateur", "blonde", "brunette", "teen", "milf", "anal", "threesome"]
-            
-            # Extract tag names
-            tags = []
-            for tag in data['tags']:
-                if 'tag' in tag and 'tag_name' in tag['tag']:
-                    tags.append(tag['tag']['tag_name'].lower())
-            
-            if not tags:
-                logger.warning("No tags found, using defaults")
-                return ["amateur", "blonde", "brunette", "teen", "milf", "anal", "threesome"]
-                
-            return tags
-            
-        except Exception as e:
-            logger.exception(f"Error fetching tags from RedTube API: {e}")
-            return ["amateur", "blonde", "brunette", "teen", "milf", "anal", "threesome"]
-
-class StreamTapeAPI:
-    """Class for interacting with the StreamTape API"""
-    
-    @staticmethod
-    def upload_video(video_url, name=None):
-        """Upload a video to StreamTape from a URL"""
-        from config import Config
-        import requests
-        
-        logger.info(f"Uploading video to StreamTape: {video_url}")
-        
-        # Build API URL for remote upload
-        api_url = f"{Config.STREAMTAPE_BASE_URL}/remotedl/add"
-        
-        # Set up parameters with authentication
-        params = {
-            'login': Config.STREAMTAPE_API_LOGIN,
-            'key': Config.STREAMTAPE_API_KEY,
-            'url': video_url
-        }
-        
-        if name:
-            params['name'] = name
-        
-        try:
-            # Make API request
-            response = requests.get(api_url, params=params, timeout=30)
-            response.raise_for_status()  # Raise exception for 4XX/5XX responses
-            
-            data = response.json()
-            
-            # Check response status
-            if not data or data.get('status') != 200:
-                error_msg = data.get('msg', 'Unknown error') if data else 'Empty response'
-                logger.error(f"StreamTape upload failed: {error_msg}")
-                return None
-            
-            # Return the result
-            return data
-            
-        except Exception as e:
-            logger.exception(f"Error uploading video to StreamTape: {e}")
-            return None
-    
-    @staticmethod
-    def get_upload_status(id):
-        """Check the status of a remote upload"""
-        from config import Config
-        import requests
-        
-        logger.info(f"Checking upload status for ID: {id}")
-        
-        # Build API URL
-        api_url = f"{Config.STREAMTAPE_BASE_URL}/remotedl/status"
-        
-        # Set up parameters with authentication
-        params = {
-            'login': Config.STREAMTAPE_API_LOGIN,
-            'key': Config.STREAMTAPE_API_KEY,
-            'id': id
-        }
-        
-        try:
-            # Make API request
-            response = requests.get(api_url, params=params, timeout=10)
-            response.raise_for_status()  # Raise exception for 4XX/5XX responses
-            
-            data = response.json()
-            
-            # Check response status
-            if not data or data.get('status') != 200:
-                error_msg = data.get('msg', 'Unknown error') if data else 'Empty response'
-                logger.error(f"StreamTape status check failed: {error_msg}")
-                return None
-            
-            # Return the result
-            return data
-            
-        except Exception as e:
-            logger.exception(f"Error checking upload status on StreamTape: {e}")
-            return None
-    
-    @staticmethod
-    def get_video_details(file_id):
-        """Get details for a specific video"""
-        from config import Config
-        import requests
-        
-        logger.info(f"Getting video details for file ID: {file_id}")
-        
-        # Build API URL
-        api_url = f"{Config.STREAMTAPE_BASE_URL}/file/info"
-        
-        # Set up parameters with authentication
-        params = {
-            'login': Config.STREAMTAPE_API_LOGIN,
-            'key': Config.STREAMTAPE_API_KEY,
-            'file': file_id
-        }
-        
-        try:
-            # Make API request
-            response = requests.get(api_url, params=params, timeout=10)
-            response.raise_for_status()  # Raise exception for 4XX/5XX responses
-            
-            data = response.json()
-            
-            # Check response status
-            if not data or data.get('status') != 200:
-                error_msg = data.get('msg', 'Unknown error') if data else 'Empty response'
-                logger.error(f"StreamTape file info failed: {error_msg}")
-                return None
-            
-            # Return the result
-            return data
-            
-        except Exception as e:
-            logger.exception(f"Error getting video details from StreamTape: {e}")
-            return None
-    
-    @staticmethod
-    def get_embed_code(file_id):
-        """Get the embed code for a video"""
-        from config import Config
-        
-        logger.info(f"Generating embed code for file ID: {file_id}")
-        
-        # StreamTape doesn't have a specific API for embed codes
-        # We can construct it based on their standard embed format
-        embed = f'<iframe src="https://streamtape.com/e/{file_id}/" width="100%" height="100%" frameborder="0" allowfullscreen></iframe>'
-        
-        # Return in the same format as their API responses for consistency
-        return {
-            'status': 200,
-            'msg': 'OK',
-            'result': {
-                'id': file_id,
-                'embed': embed
-            }
-        }
-
-def slugify(text):
-    """Convert text to URL-friendly slug"""
-    import re
-    from urllib.parse import quote
-    
-    # Convert to lowercase
-    text = text.lower()
-    
-    # Replace spaces with hyphens
-    text = text.replace(' ', '-')
-    
-    # Remove non-word characters (everything except numbers and letters)
-    text = re.sub(r'[^\w\s-]', '', text)
-    
-    # Remove multiple dashes
-    text = re.sub(r'[-\s]+', '-', text)
-    
-    # URL encode
-    return quote(text.strip('-'))
-
-def process_video_queue():
-    """Process the video queue for uploading to StreamTape"""
-    # Get pending queue items
-    queue_items = ProcessingQueue.query.filter_by(status='pending').limit(
-        int(Setting.get('max_queue_process', '5'))
-    ).all()
-    
-    logger.info(f"Processing {len(queue_items)} queue items")
+    logging.info(f"Processing {len(queue_items)} queue items")
     
     for item in queue_items:
         try:
-            # Update status to processing
-            item.status = 'processing'
-            item.attempts += 1
-            db.session.commit()
+            # Mark as processing
+            item.status = "processing"
+            db.commit()
             
-            # Check if video already exists
-            existing_video = Video.query.filter_by(
-                source_id=item.source_id,
-                source_platform=item.source_platform
-            ).first()
+            if item.source_platform == "redtube":
+                # Process RedTube video
+                success = process_redtube_video(db, item)
+                
+                if success:
+                    # Mark as completed
+                    item.status = "completed"
+                    item.processed_at = datetime.utcnow()
+                else:
+                    # Mark as failed
+                    item.status = "failed"
+                    item.error = "Failed to process video"
+            else:
+                # Unsupported platform
+                item.status = "failed"
+                item.error = f"Unsupported platform: {item.source_platform}"
             
-            if existing_video:
-                logger.info(f"Video already exists: {item.source_id}")
-                item.status = 'completed'
-                db.session.commit()
-                continue
-            
-            # Get video details from source platform
-            video_details = None
-            if item.source_platform == 'redtube':
-                video_details = RedTubeAPI.get_video_details(item.source_id)
-            
-            if not video_details:
-                logger.error(f"Failed to get video details: {item.source_id}")
-                item.status = 'failed'
-                item.error = "Failed to get video details from source platform"
-                db.session.commit()
-                continue
-            
-            # Upload to StreamTape
-            upload_result = StreamTapeAPI.upload_video(
-                item.source_url or video_details['url'],
-                name=video_details['title']
-            )
-            
-            if not upload_result or upload_result.get('status') != 200:
-                logger.error(f"Failed to upload video: {item.source_id}")
-                item.status = 'failed'
-                item.error = "Failed to upload video to StreamTape"
-                db.session.commit()
-                continue
-            
-            # Get embed code
-            embed_result = StreamTapeAPI.get_embed_code(upload_result['result']['id'])
-            
-            # Create video record
-            category = Category.query.filter_by(
-                name=video_details.get('category', '').capitalize()
-            ).first()
-            
-            new_video = Video(
-                source_id=item.source_id,
-                source_platform=item.source_platform,
-                title=video_details['title'],
-                duration=video_details['duration'],
-                source_url=video_details['url'],
-                thumbnail_url=video_details['thumbnail'],
-                streamtape_url=upload_result['result']['url'],
-                streamtape_id=upload_result['result']['id'],
-                embed_code=embed_result['result']['embed'] if embed_result and embed_result.get('status') == 200 else None,
-                category_id=category.id if category else None,
-                is_active=True,
-                processed_at=datetime.utcnow()
-            )
-            
-            # Set tags
-            if 'tags' in video_details:
-                new_video.set_tags(video_details['tags'])
-            
-            # Generate SEO content
-            new_video.generate_seo_content()
-            
-            db.session.add(new_video)
-            
-            # Update queue item
-            item.status = 'completed'
-            db.session.commit()
-            
-            logger.info(f"Successfully processed video: {item.source_id}")
-            
+            db.commit()
         except Exception as e:
-            logger.exception(f"Error processing queue item {item.id}: {e}")
-            item.status = 'failed'
+            # Log error and mark as failed
+            logging.error(f"Error processing queue item {item.id}: {str(e)}")
+            item.status = "failed"
             item.error = str(e)
-            db.session.commit()
-    
-    return len(queue_items)
+            db.commit()
 
-def fetch_new_videos():
-    """Fetch new videos from RedTube and add them to the queue"""
-    from config import Config
+def process_redtube_video(db: Session, queue_item: ProcessingQueue) -> bool:
+    """Process RedTube video and add to database"""
+    # Get video details from RedTube API
+    logging.info(f"Fetching video details for ID {queue_item.source_id}")
     
-    # Get settings
-    max_videos = int(Setting.get('max_videos_per_run', Config.MAX_VIDEOS_PER_RUN))
-    
-    # Get categories
-    categories = Category.query.filter_by(is_active=True).all()
-    category_names = [c.name.lower() for c in categories]
-    
-    # If no categories, use defaults
-    if not category_names:
-        category_names = Config.DEFAULT_CATEGORIES
-    
-    logger.info(f"Fetching new videos for categories: {category_names}")
-    
-    videos_added = 0
-    
-    # Process each category
-    for category in category_names:
-        if videos_added >= max_videos:
-            break
-        
-        # Search videos
-        search_result = RedTubeAPI.search_videos(
-            category=category,
-            page=1,
-            count=max_videos - videos_added
+    try:
+        response = requests.get(
+            f"{Config.REDTUBE_BASE_URL}/",
+            params={
+                "data": "redtube.Videos.getVideoById",
+                "video_id": queue_item.source_id,
+                "output": "json",
+                "thumbsize": "medium"
+            },
+            timeout=10
         )
         
-        if not search_result or 'videos' not in search_result:
-            logger.error(f"Failed to search videos for category: {category}")
-            continue
+        if response.status_code != 200:
+            logging.error(f"Error fetching video details: {response.status_code}")
+            return False
         
-        # Add videos to queue
-        for video_data in search_result['videos']:
-            # Check if already in queue or database
-            existing_queue = ProcessingQueue.query.filter_by(
-                source_id=video_data['id'],
-                source_platform='redtube'
-            ).first()
-            
-            existing_video = Video.query.filter_by(
-                source_id=video_data['id'],
-                source_platform='redtube'
-            ).first()
-            
-            if existing_queue or existing_video:
-                logger.debug(f"Video already exists: {video_data['id']}")
-                continue
-            
-            # Add to queue
-            queue_item = ProcessingQueue(
-                source_id=video_data['id'],
-                source_platform='redtube',
-                source_url=video_data['url']
-            )
-            
-            db.session.add(queue_item)
-            videos_added += 1
-            
-            # Respect API rate limits
-            time.sleep(Config.REQUEST_DELAY)
-    
-    db.session.commit()
-    logger.info(f"Added {videos_added} videos to the queue")
-    
-    return videos_added
-
-def initialize_categories():
-    """Initialize categories from RedTube API"""
-    # Check if we already have categories
-    if Category.query.count() > 0:
-        return
-    
-    # Get categories from API
-    api_categories = RedTubeAPI.get_categories()
-    
-    # Create categories
-    for category_name in api_categories:
-        category = Category(
-            name=category_name.capitalize(),
-            slug=slugify(category_name),
-            is_active=True
+        data = response.json()
+        video_data = data.get("video", {})
+        
+        if not video_data:
+            logging.error("No video data in response")
+            return False
+        
+        # Upload to StreamTape
+        streamtape_url = f"https://www.redtube.com/{queue_item.source_id}"
+        logging.info(f"Uploading video to StreamTape: {streamtape_url}")
+        
+        streamtape_id = upload_to_streamtape(
+            url=streamtape_url,
+            name=video_data.get("title")
         )
-        db.session.add(category)
+        
+        if not streamtape_id:
+            logging.error("Failed to upload to StreamTape")
+            return False
+        
+        # Create embed code
+        embed_code = generate_embed_code(streamtape_id)
+        
+        # Extract tags
+        tags = []
+        for tag in video_data.get("tags", []):
+            tags.append(tag.get("tag_name"))
+        
+        # Create video
+        new_video = Video(
+            source_id=queue_item.source_id,
+            source_platform="redtube",
+            title=video_data.get("title"),
+            duration=int(video_data.get("duration", 0)),
+            source_url=queue_item.source_url,
+            thumbnail_url=video_data.get("thumb"),
+            streamtape_id=streamtape_id,
+            embed_code=embed_code,
+            category_id=queue_item.category_id,
+            tags=tags,
+            views=0,
+            likes=0,
+            is_active=True,
+            processed_at=datetime.utcnow()
+        )
+        
+        db.add(new_video)
+        db.commit()
+        
+        logging.info(f"Successfully processed video: {queue_item.source_id}")
+        return True
     
-    db.session.commit()
-    logger.info(f"Initialized {len(api_categories)} categories")
+    except Exception as e:
+        logging.error(f"Error processing RedTube video: {str(e)}")
+        return False
 
-def initialize_settings():
-    """Initialize default settings"""
-    default_settings = {
-        'site_name': 'VibeStream',
-        'site_description': 'Adult Content Aggregation Platform',
-        'videos_per_page': '20',
-        'max_videos_per_run': '10',
-        'max_queue_process': '5',
-        'monetization_enabled': 'true',
-        'monetization_type': 'both',
-        'ad_refresh_rate': '60'
-    }
+def upload_to_streamtape(url: str, name: str) -> str:
+    """Upload video to StreamTape and return file ID"""
+    try:
+        # Upload via remote URL
+        response = requests.get(
+            f"{Config.STREAMTAPE_BASE_URL}/remotedl/add",
+            params={
+                "login": Config.STREAMTAPE_LOGIN,
+                "key": Config.STREAMTAPE_KEY,
+                "url": url,
+                "name": name
+            },
+            timeout=10
+        )
+        
+        if response.status_code != 200:
+            logging.error(f"Error uploading to StreamTape: {response.status_code}")
+            return ""
+        
+        data = response.json()
+        
+        if data.get("status") != 200:
+            logging.error(f"StreamTape API error: {data.get('msg')}")
+            return ""
+        
+        # Get file ID
+        file_id = data.get("result", {}).get("id")
+        
+        if not file_id:
+            logging.error("No file ID in StreamTape response")
+            return ""
+        
+        # Wait for upload to complete
+        # TODO: Implement proper async check for upload status
+        # For now, we'll just return the file ID and assume it will be ready shortly
+        
+        return file_id
     
-    for key, value in default_settings.items():
-        if not Setting.get(key):
-            Setting.set(key, value)
+    except Exception as e:
+        logging.error(f"Error uploading to StreamTape: {str(e)}")
+        return ""
+
+def generate_embed_code(file_id: str) -> str:
+    """Generate embed code for StreamTape video"""
+    logging.info(f"Generating embed code for file ID: {file_id}")
     
-    logger.info("Initialized default settings")
+    return f'<iframe src="https://streamtape.com/e/{file_id}/" width="100%" height="100%" scrolling="no" frameborder="0" allowfullscreen="true"></iframe>'
+
+# Utility functions for views
+def get_trending_videos(db: Session, limit: int = 8):
+    """Get trending videos"""
+    videos = db.query(Video).filter(
+        Video.is_active == True, 
+        Video.is_trending == True
+    ).order_by(desc(Video.views)).limit(limit).all()
+    
+    return videos
+
+def get_newest_videos(db: Session, limit: int = 8):
+    """Get newest videos"""
+    videos = db.query(Video).filter(
+        Video.is_active == True
+    ).order_by(desc(Video.created_at)).limit(limit).all()
+    
+    return videos
+
+def get_featured_videos(db: Session, limit: int = 5):
+    """Get featured videos"""
+    videos = db.query(Video).filter(
+        Video.is_active == True,
+        Video.is_featured == True
+    ).order_by(desc(Video.created_at)).limit(limit).all()
+    
+    return videos
