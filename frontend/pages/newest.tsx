@@ -1,142 +1,98 @@
-import { useState, useEffect } from 'react';
+import React from 'react';
 import { GetServerSideProps } from 'next';
+import { useRouter } from 'next/router';
 import Layout from '../components/layout/Layout';
 import VideoGrid from '../components/videos/VideoGrid';
-import { videosApi, type Video, type PaginatedResponse } from '../services/api';
-import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
+import Pagination from '../components/common/Pagination';
+import { Category, PaginatedResponse, Video, categoriesApi, videosApi } from '../services/api';
 
-interface NewestProps {
-  videos?: PaginatedResponse<Video>;
+interface NewestPageProps {
+  videos: PaginatedResponse<Video>;
+  categories: Category[];
   error?: string;
 }
 
-export default function Newest({ videos, error }: NewestProps) {
-  const [currentPage, setCurrentPage] = useState(videos?.page || 1);
-  const [isLoading, setIsLoading] = useState(false);
-  const [videoData, setVideoData] = useState(videos);
-  
-  // Handle page changes
-  useEffect(() => {
-    if (currentPage !== (videos?.page || 1)) {
-      const fetchPageData = async () => {
-        try {
-          setIsLoading(true);
-          const data = await videosApi.getVideos({
-            sort: 'newest',
-            page: currentPage,
-            per_page: 20
-          });
-          setVideoData(data);
-          setIsLoading(false);
-          
-          // Scroll to top after page change
-          window.scrollTo(0, 0);
-        } catch (err) {
-          console.error('Error fetching newest videos:', err);
-          setIsLoading(false);
-        }
-      };
-      
-      fetchPageData();
-    }
-  }, [currentPage, videos?.page]);
-  
-  const currentVideos = videoData || videos;
-  
-  return (
-    <Layout
-      title="Newest Videos | VibeStream"
-      description="Discover the latest and freshest adult content on VibeStream. New videos added daily."
-    >
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-          Newest Videos
-        </h1>
-        <p className="text-gray-600 dark:text-gray-400">
-          The latest videos added to our platform
-        </p>
-      </div>
-      
-      <VideoGrid
-        videos={currentVideos?.items || []}
-        loading={isLoading}
-        error={error}
-        emptyMessage="No videos found at the moment."
-      />
-      
-      {/* Pagination */}
-      {currentVideos && currentVideos.pages > 1 && (
-        <div className="mt-8 flex justify-center">
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage(currentPage - 1)}
-              disabled={currentPage === 1}
-              className="px-4 py-2 border border-gray-300 dark:border-dark-border rounded-md text-gray-700 dark:text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <FiChevronLeft />
-            </button>
-            
-            {/* Page numbers */}
-            {Array.from({ length: Math.min(5, currentVideos.pages) }, (_, i) => {
-              // Show pages around current page
-              let pageNum = currentPage - 2 + i;
-              if (pageNum < 1) pageNum += 5;
-              if (pageNum > currentVideos.pages) pageNum -= 5;
-              
-              // Ensure we show valid page numbers
-              if (pageNum < 1 || pageNum > currentVideos.pages) return null;
-              
-              return (
-                <button
-                  key={pageNum}
-                  onClick={() => setCurrentPage(pageNum)}
-                  className={`w-10 h-10 flex items-center justify-center rounded-md ${
-                    pageNum === currentPage
-                      ? 'bg-red-600 text-white'
-                      : 'border border-gray-300 dark:border-dark-border text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-dark-card'
-                  }`}
-                >
-                  {pageNum}
-                </button>
-              );
-            })}
-            
-            <button
-              onClick={() => setCurrentPage(currentPage + 1)}
-              disabled={currentPage === currentVideos.pages}
-              className="px-4 py-2 border border-gray-300 dark:border-dark-border rounded-md text-gray-700 dark:text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <FiChevronRight />
-            </button>
-          </div>
-        </div>
-      )}
-    </Layout>
-  );
-}
-
-export const getServerSideProps: GetServerSideProps = async (context) => {
+export const getServerSideProps: GetServerSideProps<NewestPageProps> = async (context) => {
   const page = Number(context.query.page) || 1;
+  const perPage = Number(context.query.per_page) || 24;
   
   try {
-    // Fetch newest videos
-    const videos = await videosApi.getVideos({
-      sort: 'newest',
-      page,
-      per_page: 20
-    });
+    const [videos, categories] = await Promise.all([
+      videosApi.getNewestVideos(page, perPage),
+      categoriesApi.getCategories(),
+    ]);
     
     return {
       props: {
-        videos
-      }
+        videos,
+        categories,
+      },
     };
   } catch (error) {
     console.error('Error fetching newest videos:', error);
     return {
       props: {
-        error: 'Failed to load newest videos. Please try again later.'
-      }
+        videos: { items: [], page: 1, per_page: perPage, total: 0, total_pages: 0 },
+        categories: [],
+        error: 'Failed to load newest videos. Please try again later.',
+      },
     };
   }
 };
+
+const NewestPage: React.FC<NewestPageProps> = ({ videos, categories, error }) => {
+  const router = useRouter();
+  const currentPage = Number(router.query.page) || 1;
+  
+  // Handle pagination
+  const handlePageChange = (page: number) => {
+    router.push({
+      pathname: router.pathname,
+      query: { ...router.query, page },
+    });
+  };
+  
+  return (
+    <Layout 
+      title="Newest Videos - VibeStream"
+      description="Explore the freshest and most recently added videos on VibeStream"
+      categories={categories}
+    >
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-8">
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white mb-4">
+            Newest Videos
+          </h1>
+          <p className="text-gray-600 dark:text-gray-400 mb-4">
+            Check out our latest videos added to VibeStream.
+          </p>
+          <div className="text-sm text-gray-600 dark:text-gray-400">
+            {videos.total} videos found
+          </div>
+        </div>
+        
+        <VideoGrid 
+          videos={videos.items}
+          isLoading={false}
+          error={error}
+          columns={4}
+          size="medium"
+          emptyMessage="No new videos available at the moment."
+        />
+        
+        {videos.total_pages > 1 && (
+          <Pagination 
+            currentPage={currentPage}
+            totalPages={videos.total_pages}
+            onPageChange={handlePageChange}
+            pageSize={videos.per_page}
+            totalItems={videos.total}
+            showPageSize={true}
+          />
+        )}
+      </div>
+    </Layout>
+  );
+};
+
+export default NewestPage;

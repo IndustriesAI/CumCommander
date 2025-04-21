@@ -2,67 +2,48 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Custom Fonts */
-:root {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+/* Base styles for the entire application */
+html {
+  scroll-behavior: smooth;
 }
 
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+body {
+  @apply antialiased;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+/* Custom utility classes */
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-in-out;
 }
 
-::-webkit-scrollbar-thumb {
-  background: #888;
-  border-radius: 5px;
+.animate-slide-up {
+  animation: slideUp 0.5s ease-in-out;
 }
 
-.dark ::-webkit-scrollbar-thumb {
-  background: #555;
+.aspect-video {
+  aspect-ratio: 16 / 9;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #777;
+/* Video duration badge */
+.duration-badge {
+  @apply absolute bottom-2 right-2 bg-black bg-opacity-75 text-white text-xs px-1.5 py-0.5 rounded;
 }
 
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #666;
+/* Video play button overlay */
+.play-button-overlay {
+  @apply absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-300;
 }
 
-/* Video.js Customizations */
-.video-js .vjs-big-play-button {
-  background-color: rgba(236, 72, 72, 0.8) !important;
-  border-color: rgba(236, 72, 72, 0.8) !important;
-  border-radius: 50% !important;
-  width: 60px !important;
-  height: 60px !important;
-  line-height: 60px !important;
-  margin-top: -30px !important;
-  margin-left: -30px !important;
+.play-button {
+  @apply bg-red-600 bg-opacity-80 hover:bg-opacity-100 text-white rounded-full w-12 h-12 flex items-center justify-center transition-all duration-300 hover:scale-110;
 }
 
-.video-js:hover .vjs-big-play-button {
-  background-color: rgba(236, 72, 72, 1) !important;
+/* Hover card effect */
+.hover-card {
+  @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1;
 }
 
-.video-js .vjs-play-progress {
-  background-color: #ec4848 !important;
-}
-
-.video-js .vjs-volume-level {
-  background-color: #ec4848 !important;
-}
-
-.video-js .vjs-load-progress div {
-  background: rgba(236, 72, 72, 0.3) !important;
-}
-
-/* Custom Animations */
+/* Custom animations */
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -72,67 +53,205 @@
   }
 }
 
-.fade-in {
-  animation: fadeIn 0.5s ease-in-out;
-}
-
-@keyframes pulse {
-  0%, 100% {
+@keyframes slideUp {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
     opacity: 1;
   }
-  50% {
-    opacity: 0.5;
-  }
 }
 
-.pulse {
-  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+/* Loading Spinner */
+.spinner {
+  @apply w-6 h-6 border-2 border-gray-300 rounded-full animate-spin;
+  border-top-color: theme('colors.red.600');
 }
 
-/* Typography Adjustments */
-h1, h2, h3, h4, h5, h6 {
-  letter-spacing: -0.025em;
+.spinner-lg {
+  @apply w-10 h-10 border-4;
 }
 
-/* Custom Utilities */
-@layer utilities {
-  .text-shadow {
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  }
-  
-  .text-shadow-lg {
-    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
-  }
+/* Skeleton loading animations */
+.skeleton {
+  @apply bg-gray-200 dark:bg-dark-border animate-pulse;
 }
 
-/* Line Clamp */
-.line-clamp-1 {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+/* Video skeleton */
+.video-skeleton {
+  @apply skeleton rounded-md;
 }
 
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.video-skeleton-title {
+  @apply skeleton h-4 rounded mt-2 w-4/5;
 }
 
-.line-clamp-3 {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.video-skeleton-info {
+  @apply skeleton h-3 rounded mt-1 w-2/3;
 }
 
-/* Focus Styles */
-*:focus-visible {
-  outline: 2px solid #ec4848;
-  outline-offset: 2px;
+/* Custom scrollbar for webkit browsers */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
-.dark *:focus-visible {
-  outline-color: #ff5e5e;
+::-webkit-scrollbar-track {
+  @apply bg-gray-100 dark:bg-dark-card;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-gray-300 dark:bg-dark-border rounded-full hover:bg-gray-400 dark:hover:bg-gray-600;
+}
+
+/* Pagination */
+.pagination-item {
+  @apply inline-flex items-center justify-center w-8 h-8 mx-1 rounded-md border border-gray-200 
+         dark:border-dark-border text-sm text-gray-700 dark:text-gray-300 
+         hover:bg-red-50 dark:hover:bg-red-900 dark:hover:bg-opacity-20 
+         hover:text-red-600 dark:hover:text-red-400 transition-colors;
+}
+
+.pagination-item.active {
+  @apply bg-red-600 border-red-600 text-white dark:bg-red-700 dark:border-red-700 
+         hover:bg-red-700 dark:hover:bg-red-800 hover:text-white dark:hover:text-white;
+}
+
+.pagination-item.disabled {
+  @apply opacity-50 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent 
+         hover:text-gray-700 dark:hover:text-gray-300;
+}
+
+/* Form elements */
+.form-input {
+  @apply w-full p-2 border border-gray-300 dark:border-dark-border rounded-md 
+         bg-white dark:bg-dark-card text-gray-800 dark:text-white 
+         focus:outline-none focus:ring-2 focus:ring-red-500 dark:focus:ring-red-400;
+}
+
+.form-label {
+  @apply block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1;
+}
+
+.form-error {
+  @apply text-red-600 dark:text-red-400 text-xs mt-1;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-md 
+         font-medium text-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 
+         transition-colors;
+}
+
+.btn-primary {
+  @apply bg-red-600 hover:bg-red-700 text-white;
+}
+
+.btn-secondary {
+  @apply bg-gray-200 hover:bg-gray-300 text-gray-800 dark:bg-dark-border dark:text-gray-200 
+         dark:hover:bg-dark-card;
+}
+
+.btn-outline {
+  @apply border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-dark-border 
+         text-gray-700 dark:text-gray-300;
+}
+
+/* Card styling */
+.card {
+  @apply bg-white dark:bg-dark-card rounded-lg shadow overflow-hidden;
+}
+
+.card-header {
+  @apply px-4 py-3 border-b border-gray-100 dark:border-dark-border;
+}
+
+.card-body {
+  @apply p-4;
+}
+
+.card-footer {
+  @apply px-4 py-3 border-t border-gray-100 dark:border-dark-border;
+}
+
+/* Badge styling */
+.badge {
+  @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
+}
+
+.badge-primary {
+  @apply bg-red-100 text-red-800 dark:bg-red-900 dark:bg-opacity-40 dark:text-red-300;
+}
+
+.badge-secondary {
+  @apply bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300;
+}
+
+/* Modal styling */
+.modal-backdrop {
+  @apply fixed inset-0 bg-black bg-opacity-50 z-40 flex items-center justify-center;
+}
+
+.modal {
+  @apply bg-white dark:bg-dark-card rounded-lg shadow-xl max-w-lg w-full mx-4 z-50;
+}
+
+.modal-header {
+  @apply px-4 py-3 border-b border-gray-100 dark:border-dark-border flex items-center justify-between;
+}
+
+.modal-body {
+  @apply p-4;
+}
+
+.modal-footer {
+  @apply px-4 py-3 border-t border-gray-100 dark:border-dark-border flex justify-end space-x-2;
+}
+
+/* Toast/Notification styling */
+.toast {
+  @apply fixed bottom-4 right-4 bg-white dark:bg-dark-card rounded-lg shadow-lg 
+         p-4 z-50 max-w-md w-full transition-all duration-300 transform;
+}
+
+.toast-success {
+  @apply border-l-4 border-green-500;
+}
+
+.toast-error {
+  @apply border-l-4 border-red-500;
+}
+
+.toast-info {
+  @apply border-l-4 border-blue-500;
+}
+
+.toast-warning {
+  @apply border-l-4 border-yellow-500;
+}
+
+/* Video.js custom styling */
+.video-js {
+  @apply w-full h-full;
+}
+
+/* Custom player theme */
+.vjs-theme-vibestream {
+  --vjs-primary-color: #dc2626;
+  --vjs-secondary-color: #ffffff;
+}
+
+.vjs-theme-vibestream .vjs-big-play-button {
+  @apply bg-red-600 bg-opacity-80 border-none rounded-full w-16 h-16 
+         flex items-center justify-center transition-all duration-300 
+         hover:bg-opacity-100 hover:scale-110;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.vjs-theme-vibestream .vjs-big-play-button .vjs-icon-placeholder:before {
+  @apply text-white;
 }
