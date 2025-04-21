@@ -1,83 +1,80 @@
 """
 Crux - Configuration Module
-Provides all configuration for the Crux data aggregation framework
+Contains all configuration values for the Crux framework
 """
 import os
 import secrets
 import logging
+from typing import List
 from pydantic_settings import BaseSettings
-from typing import List, Dict, Any, Optional
 
 
 class CruxConfig(BaseSettings):
-    """Configuration settings for Crux data framework"""
+    """Crux framework configuration"""
     
-    # Database settings
+    # Database
     DATABASE_URL: str = os.environ.get("DATABASE_URL", "")
     
-    # StreamTape API settings
+    # API Credentials
     STREAMTAPE_LOGIN: str = os.environ.get("STREAMTAPE_LOGIN", "")
     STREAMTAPE_KEY: str = os.environ.get("STREAMTAPE_KEY", "")
     STREAMTAPE_BASE_URL: str = "https://api.streamtape.com"
     
-    # RedTube API settings
     REDTUBE_BASE_URL: str = "https://api.redtube.com"
     
-    # Rate limiting
+    # Request Settings
     REQUEST_DELAY: int = int(os.environ.get("REQUEST_DELAY", "2"))  # seconds between API calls
     MAX_VIDEOS_PER_RUN: int = int(os.environ.get("MAX_VIDEOS_PER_RUN", "10"))
     
-    # Data processing settings
-    CONTENT_ANALYSIS_ENABLED: bool = os.environ.get("CONTENT_ANALYSIS_ENABLED", "True").lower() == "true"
-    USER_BEHAVIOR_ANALYSIS_ENABLED: bool = os.environ.get("USER_BEHAVIOR_ANALYSIS_ENABLED", "True").lower() == "true"
-    
-    # Scheduled task settings
-    VIDEO_FETCH_INTERVAL_HOURS: int = int(os.environ.get("VIDEO_FETCH_INTERVAL_HOURS", "6"))
-    VIDEO_PROCESSING_INTERVAL_HOURS: int = int(os.environ.get("VIDEO_PROCESSING_INTERVAL_HOURS", "1"))
-    ANALYTICS_INTERVAL_HOURS: int = int(os.environ.get("ANALYTICS_INTERVAL_HOURS", "24"))
-    
-    # Security
-    SECRET_KEY: str = os.environ.get("SECRET_KEY", secrets.token_hex(16))
-    
-    # Logging
-    LOG_LEVEL: str = os.environ.get("LOG_LEVEL", "INFO")
-    LOG_FILE: str = "crux.log"
-    
-    # Default categories to fetch
+    # Default Categories
     DEFAULT_CATEGORIES: List[str] = [
         "amateur", "asian", "blonde", "brunette", "ebony",
         "latina", "lesbian", "milf", "teen", "anal"
     ]
     
-    # Monetization settings
-    MONETIZATION_ENABLED: bool = os.environ.get("MONETIZATION_ENABLED", "True").lower() == "true"
-    GEO_TARGETING_ENABLED: bool = os.environ.get("GEO_TARGETING_ENABLED", "True").lower() == "true"
+    # Task Intervals
+    VIDEO_FETCH_INTERVAL_HOURS: int = int(os.environ.get("VIDEO_FETCH_INTERVAL_HOURS", "6"))
+    VIDEO_PROCESSING_INTERVAL_HOURS: int = int(os.environ.get("VIDEO_PROCESSING_INTERVAL_HOURS", "1"))
+    ANALYTICS_INTERVAL_HOURS: int = int(os.environ.get("ANALYTICS_INTERVAL_HOURS", "24"))
     
-    # Content settings
-    CONTENT_QUALITY_THRESHOLD: float = float(os.environ.get("CONTENT_QUALITY_THRESHOLD", "0.6"))
+    # Logging
+    LOG_LEVEL: str = os.environ.get("LOG_LEVEL", "INFO")
+    
+    # App settings
+    DEBUG: bool = os.environ.get("DEBUG", "True").lower() == "true"
     
     class Config:
         env_file = ".env"
+        case_sensitive = True
 
 
-# Initialize config
+# Create and configure logger
+def configure_logging():
+    """Configure logging for the Crux framework"""
+    log_level = getattr(logging, CruxConfig().LOG_LEVEL)
+    
+    # Create logger
+    logger = logging.getLogger('crux')
+    logger.setLevel(log_level)
+    
+    # Create console handler and set level
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(log_level)
+    
+    # Create formatter
+    formatter = logging.Formatter(
+        '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    )
+    
+    # Add formatter to console handler
+    console_handler.setFormatter(formatter)
+    
+    # Add console handler to logger
+    logger.addHandler(console_handler)
+    
+    return logger
+
+
+# Initialize config and logger
 crux_config = CruxConfig()
-
-# Configure logging
-log_level = getattr(logging, crux_config.LOG_LEVEL)
-logging.basicConfig(
-    level=log_level,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    filename=crux_config.LOG_FILE,
-    filemode='a'
-)
-
-# Also log to console
-console = logging.StreamHandler()
-console.setLevel(log_level)
-formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-console.setFormatter(formatter)
-logging.getLogger('').addHandler(console)
-
-# Create logger
-logger = logging.getLogger('crux')
+logger = configure_logging()
