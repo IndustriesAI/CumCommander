@@ -1,0 +1,58 @@
+// frontend/pages/videos/[id].tsx
+import { useState, useEffect } from 'react';
+import { GetServerSideProps } from 'next';
+import { useRouter } from 'next/router';
+import axios from 'axios';
+import Layout from '../../components/layout/Layout';
+import VideoPlayer from '../../components/videos/VideoPlayer';
+import VideoGrid from '../../components/videos/VideoGrid';
+import { useVideo, useRelatedVideos } from '../../hooks/useVideos';
+import { FiClock, FiEye, FiTag, FiShare2, FiThumbsUp, FiDownload } from 'react-icons/fi';
+import { formatDistanceToNow } from 'date-fns';
+
+export default function VideoPage() {
+  const router = useRouter();
+  const { id } = router.query;
+  const [showAds, setShowAds] = useState(true);
+  
+  const { video, isLoading: videoLoading } = useVideo(id as string);
+  const { videos: relatedVideos, isLoading: relatedLoading } = useRelatedVideos(id as string, 8);
+  
+  // Function to increase view count
+  useEffect(() => {
+    if (id && !videoLoading && video) {
+      // Record view (in a real app, you'd want to debounce/limit this)
+      const recordView = async () => {
+        try {
+          await axios.post(`/api/v1/videos/${id}/view`);
+        } catch (error) {
+          console.error('Error recording view:', error);
+        }
+      };
+      
+      recordView();
+    }
+  }, [id, video, videoLoading]);
+  
+  // Handle share click
+  const handleShare = () => {
+    if (navigator.share) {
+      navigator.share({
+        title: video?.title || 'Check out this video',
+        url: window.location.href,
+      }).catch(err => {
+        console.error('Error sharing:', err);
+      });
+    } else {
+      // Fallback - copy to clipboard
+      navigator.clipboard.writeText(window.location.href);
+      alert('Link copied to clipboard!');
+    }
+  };
+  
+  // Format created date as "X time ago"
+  const timeAgo = video ? formatDistanceToNow(new Date(video.created_at), { addSuffix: true }) : '';
+  
+  return (
+    <Layout>
+      <div className="container mx-auto px-4 py-

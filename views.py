@@ -2,7 +2,7 @@ import logging
 import uuid
 from datetime import datetime
 from flask import Blueprint, render_template, abort, request, current_app
-from models import Video, Category, MonetizationLink, VideoMonetization, Setting, GeoTargeting
+from models import db, Video, Category, MonetizationLink, VideoMonetization, Setting, GeoTargeting
 from utils import get_client_ip, get_country_from_ip
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ def watch(video_id, slug):
     
     # Increment view count
     video.views += 1
-    current_app.db.session.commit()
+    db.session.commit()
     
     # Get monetization settings
     monetization_settings = VideoMonetization.query.filter_by(video_id=video_id).first()

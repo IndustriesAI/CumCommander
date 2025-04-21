@@ -32,7 +32,7 @@
                             Categories
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="navbarDropdown">
-                            {% for category in categories %}
+                            {% for category in g.categories %}
                             <li><a class="dropdown-item" href="{{ url_for('views.category', slug=category.slug) }}">{{ category.name }}</a></li>
                             {% endfor %}
                         </ul>

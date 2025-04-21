@@ -41,17 +41,23 @@ def create_app(config_object=None):
     login_manager.login_view = 'auth.login'
     
     # Register blueprints
+    # Import the main API blueprint first
     from backend.api.v1 import api_bp
-    from backend.api.v1.auth import auth_bp
-    from backend.api.v1.admin import admin_bp
-    from backend.api.v1.monetization import monetization_bp
-    from backend.api.v1.views import views_bp
     
+    # Import our Flask blueprints for template routes
+    from auth import auth_bp
+    from admin import admin_bp
+    from monetization import monetization_bp
+    from views import views_bp
+    
+    # Register the Flask template blueprints
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp, url_prefix='/admin')
-    app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(monetization_bp)
     app.register_blueprint(views_bp)
+    
+    # Register the API blueprint
+    app.register_blueprint(api_bp)
     
     # Template filters
     @app.template_filter('format_date')

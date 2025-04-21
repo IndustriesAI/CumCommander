@@ -1,9 +1,12 @@
 import json
 import uuid
 from datetime import datetime
-from app import db
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
+from flask_sqlalchemy import SQLAlchemy
+
+# Create a single SQLAlchemy instance to be used across the app
+db = SQLAlchemy()
 
 def init_db():
     """Initialize the database with required tables"""
@@ -62,11 +65,14 @@ class Video(db.Model):
         """Set tags from a list"""
         self.tags = json.dumps(tags_list)
     
+    def get_slug(self):
+        """Get URL-friendly slug for the video title"""
+        from urllib.parse import quote
+        return quote(self.title.lower().replace(' ', '-'))
+        
     def get_landing_page_url(self):
         """Get the monetized landing page URL"""
-        from urllib.parse import quote
-        video_slug = quote(self.title.lower().replace(' ', '-'))
-        return f"/watch/{self.id}/{video_slug}"
+        return f"/watch/{self.id}/{self.get_slug()}"
     
     def generate_seo_content(self):
         """Generate SEO-optimized titles and descriptions"""

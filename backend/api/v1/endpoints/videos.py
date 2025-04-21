@@ -1,207 +1,347 @@
 """
-Videos API endpoints
+Video API endpoints
 """
-from flask import jsonify, request, Blueprint
-from flask_login import login_required, current_user
+import logging
+from flask import Blueprint, jsonify, request, current_app, abort
+from flask_login import current_user
 
-from backend.app import db
 from backend.models.video import Video
 from backend.models.category import Category
-from backend.models.processing_queue import ProcessingQueue
-from backend.core.security import verify_admin_access
+from backend.models.setting import Setting
+from backend.core.utils import slugify
 
-# Create videos blueprint
-videos_api = Blueprint('videos_api', __name__)
+logger = logging.getLogger(__name__)
 
+videos_bp = Blueprint('videos', __name__, url_prefix='/api/v1/videos')
 
-@videos_api.route('/api/videos', methods=['GET'])
+@videos_bp.route('', methods=['GET'])
 def get_videos():
     """Get a list of videos with pagination and filtering"""
     page = request.args.get('page', 1, type=int)
-    per_page = request.args.get('per_page', 24, type=int)
-    category_id = request.args.get('category_id', type=int)
-    featured = request.args.get('featured', type=int)
-    trending = request.args.get('trending', type=int)
+    per_page = request.args.get('per_page', 20, type=int)
+    
+    # Limit per_page to avoid overloading the server
+    per_page = min(per_page, 50)
+    
+    # Get filter parameters
+    category_slug = request.args.get('category')
+    trending = request.args.get('trending', '').lower() == 'true'
+    newest = request.args.get('newest', '').lower() == 'true'
+    search_query = request.args.get('q', '')
     
     # Build the query
     query = Video.query.filter_by(is_active=True)
     
     # Apply filters
-    if category_id:
-        query = query.filter_by(category_id=category_id)
-    if featured:
-        query = query.filter_by(is_featured=True)
+    if category_slug:
+        category = Category.query.filter_by(slug=category_slug, is_active=True).first()
+        if not category:
+            return jsonify({
+                'success': False,
+                'error': 'Category not found'
+            }), 404
+        query = query.filter_by(category_id=category.id)
+    
     if trending:
-        query = query.filter_by(is_trending=True)
-    
-    # Apply sorting
-    sort = request.args.get('sort', 'newest')
-    if sort == 'newest':
+        query = query.filter_by(is_trending=True).order_by(Video.views.desc())
+    elif newest:
         query = query.order_by(Video.created_at.desc())
-    elif sort == 'views':
-        query = query.order_by(Video.views.desc())
-    elif sort == 'likes':
-        query = query.order_by(Video.likes.desc())
+    else:
+        query = query.order_by(Video.created_at.desc())
     
-    # Paginate
-    videos = query.paginate(page=page, per_page=per_page)
+    if search_query and len(search_query) >= 3:
+        query = query.filter(Video.title.ilike(f'%{search_query}%'))
     
-    # Format the response
-    result = {
-        'videos': [],
-        'meta': {
-            'current_page': videos.page,
-            'total_pages': videos.pages,
-            'total_items': videos.total,
-            'per_page': per_page
-        }
-    }
+    # Execute the query with pagination
+    videos_page = query.paginate(page=page, per_page=per_page, error_out=False)
     
-    for video in videos.items:
-        result['videos'].append({
+    # Format results
+    videos_data = []
+    for video in videos_page.items:
+        videos_data.append({
             'id': video.id,
             'title': video.title,
-            'duration': video.duration,
             'thumbnail_url': video.thumbnail_url,
+            'duration': video.duration,
             'views': video.views,
             'likes': video.likes,
             'created_at': video.created_at.isoformat() if video.created_at else None,
+            'processed_at': video.processed_at.isoformat() if video.processed_at else None,
+            'slug': slugify(video.title),
             'category': {
                 'id': video.category.id,
                 'name': video.category.name,
                 'slug': video.category.slug
             } if video.category else None,
+            'tags': video.get_tags(),
             'is_featured': video.is_featured,
             'is_trending': video.is_trending
         })
     
-    return jsonify(result)
+    return jsonify({
+        'success': True,
+        'videos': videos_data,
+        'pagination': {
+            'page': videos_page.page,
+            'per_page': videos_page.per_page,
+            'total': videos_page.total,
+            'pages': videos_page.pages,
+            'has_next': videos_page.has_next,
+            'has_prev': videos_page.has_prev,
+            'next_num': videos_page.next_num if videos_page.has_next else None,
+            'prev_num': videos_page.prev_num if videos_page.has_prev else None
+        }
+    })
 
-
-@videos_api.route('/api/categories', methods=['GET'])
-def get_categories():
-    """Get list of categories"""
-    categories = Category.query.filter_by(is_active=True).all()
-    result = []
-    
-    for category in categories:
-        result.append({
-            'id': category.id,
-            'name': category.name,
-            'slug': category.slug,
-            'description': category.description
-        })
-    
-    return jsonify(result)
-
-
-@videos_api.route('/api/videos/<int:video_id>', methods=['GET'])
+@videos_bp.route('/<int:video_id>', methods=['GET'])
 def get_video(video_id):
     """Get a specific video by ID"""
-    video = Video.query.get_or_404(video_id)
+    video = Video.query.filter_by(id=video_id, is_active=True).first()
+    if not video:
+        return jsonify({
+            'success': False,
+            'error': 'Video not found'
+        }), 404
     
     # Increment view count
     video.views += 1
-    db.session.commit()
+    current_app.db.session.commit()
     
-    # Format response
-    result = {
-        'id': video.id,
-        'title': video.title,
-        'duration': video.duration,
-        'source_url': video.source_url,
-        'thumbnail_url': video.thumbnail_url,
-        'streamtape_url': video.streamtape_url,
-        'embed_code': video.embed_code,
-        'views': video.views,
-        'likes': video.likes,
-        'created_at': video.created_at.isoformat() if video.created_at else None,
-        'category': {
-            'id': video.category.id,
-            'name': video.category.name,
-            'slug': video.category.slug
-        } if video.category else None,
-        'tags': video.get_tags(),
-        'is_featured': video.is_featured,
-        'is_trending': video.is_trending,
-        'seo_title': video.seo_title,
-        'seo_description': video.seo_description
-    }
+    # Get related videos
+    if video.category_id:
+        related_videos = Video.query.filter(
+            Video.category_id == video.category_id,
+            Video.id != video.id,
+            Video.is_active == True
+        ).order_by(Video.views.desc()).limit(8).all()
+    else:
+        related_videos = Video.query.filter(
+            Video.id != video.id,
+            Video.is_active == True
+        ).order_by(Video.views.desc()).limit(8).all()
     
-    return jsonify(result)
-
-
-@videos_api.route('/api/videos/<int:video_id>/like', methods=['POST'])
-def like_video(video_id):
-    """Increment like count for a video"""
-    video = Video.query.get_or_404(video_id)
-    
-    # Increment likes
-    video.likes += 1
-    db.session.commit()
-    
-    return jsonify({
-        'id': video.id,
-        'likes': video.likes
-    })
-
-
-@videos_api.route('/api/search', methods=['GET'])
-def search():
-    """Search for videos"""
-    query = request.args.get('q', '')
-    page = request.args.get('page', 1, type=int)
-    per_page = request.args.get('per_page', 24, type=int)
-    
-    if not query:
-        return jsonify({
-            'videos': [],
-            'meta': {
-                'current_page': 1,
-                'total_pages': 0,
-                'total_items': 0,
-                'per_page': per_page
-            }
+    # Format related videos
+    related_videos_data = []
+    for related in related_videos:
+        related_videos_data.append({
+            'id': related.id,
+            'title': related.title,
+            'thumbnail_url': related.thumbnail_url,
+            'duration': related.duration,
+            'views': related.views,
+            'slug': slugify(related.title),
+            'category': {
+                'id': related.category.id,
+                'name': related.category.name,
+                'slug': related.category.slug
+            } if related.category else None,
         })
     
-    # Simple search - in a real app, consider using full-text search
-    search_term = f'%{query}%'
-    videos = Video.query.filter(
-        Video.title.ilike(search_term),
-        Video.is_active == True
-    ).order_by(Video.created_at.desc()).paginate(
-        page=page, 
-        per_page=per_page
-    )
-    
-    # Format the response
-    result = {
-        'videos': [],
-        'meta': {
-            'current_page': videos.page,
-            'total_pages': videos.pages,
-            'total_items': videos.total,
-            'per_page': per_page,
-            'query': query
-        }
-    }
-    
-    for video in videos.items:
-        result['videos'].append({
+    # Return the video details
+    return jsonify({
+        'success': True,
+        'video': {
             'id': video.id,
             'title': video.title,
-            'duration': video.duration,
+            'source_platform': video.source_platform,
+            'source_id': video.source_id,
             'thumbnail_url': video.thumbnail_url,
+            'duration': video.duration,
             'views': video.views,
             'likes': video.likes,
+            'embed_code': video.embed_code,
+            'streamtape_url': video.streamtape_url,
+            'streamtape_id': video.streamtape_id,
             'created_at': video.created_at.isoformat() if video.created_at else None,
+            'processed_at': video.processed_at.isoformat() if video.processed_at else None,
+            'slug': slugify(video.title),
             'category': {
                 'id': video.category.id,
                 'name': video.category.name,
                 'slug': video.category.slug
             } if video.category else None,
+            'tags': video.get_tags(),
             'is_featured': video.is_featured,
-            'is_trending': video.is_trending
+            'is_trending': video.is_trending,
+            'seo_title': video.seo_title,
+            'seo_description': video.seo_description
+        },
+        'related_videos': related_videos_data
+    })
+
+@videos_bp.route('/<int:video_id>/like', methods=['POST'])
+def like_video(video_id):
+    """Increment like count for a video"""
+    video = Video.query.filter_by(id=video_id, is_active=True).first()
+    if not video:
+        return jsonify({
+            'success': False,
+            'error': 'Video not found'
+        }), 404
+    
+    # Increment like count
+    video.likes += 1
+    current_app.db.session.commit()
+    
+    return jsonify({
+        'success': True,
+        'likes': video.likes
+    })
+
+@videos_bp.route('/<int:video_id>/view', methods=['POST'])
+def view_video(video_id):
+    """Increment view count for a video"""
+    video = Video.query.filter_by(id=video_id, is_active=True).first()
+    if not video:
+        return jsonify({
+            'success': False,
+            'error': 'Video not found'
+        }), 404
+    
+    # Increment view count
+    video.views += 1
+    current_app.db.session.commit()
+    
+    return jsonify({
+        'success': True,
+        'views': video.views
+    })
+
+@videos_bp.route('/trending', methods=['GET'])
+def get_trending_videos():
+    """Get trending videos"""
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 20, type=int)
+    
+    # Limit per_page to avoid overloading the server
+    per_page = min(per_page, 50)
+    
+    # Get trending videos
+    trending_videos = Video.query.filter_by(
+        is_trending=True, 
+        is_active=True
+    ).order_by(Video.views.desc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    
+    # Format results
+    videos_data = []
+    for video in trending_videos.items:
+        videos_data.append({
+            'id': video.id,
+            'title': video.title,
+            'thumbnail_url': video.thumbnail_url,
+            'duration': video.duration,
+            'views': video.views,
+            'likes': video.likes,
+            'created_at': video.created_at.isoformat() if video.created_at else None,
+            'slug': slugify(video.title),
+            'category': {
+                'id': video.category.id,
+                'name': video.category.name,
+                'slug': video.category.slug
+            } if video.category else None,
         })
     
-    return jsonify(result)
+    return jsonify({
+        'success': True,
+        'videos': videos_data,
+        'pagination': {
+            'page': trending_videos.page,
+            'per_page': trending_videos.per_page,
+            'total': trending_videos.total,
+            'pages': trending_videos.pages,
+            'has_next': trending_videos.has_next,
+            'has_prev': trending_videos.has_prev,
+            'next_num': trending_videos.next_num if trending_videos.has_next else None,
+            'prev_num': trending_videos.prev_num if trending_videos.has_prev else None
+        }
+    })
+
+@videos_bp.route('/newest', methods=['GET'])
+def get_newest_videos():
+    """Get newest videos"""
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 20, type=int)
+    
+    # Limit per_page to avoid overloading the server
+    per_page = min(per_page, 50)
+    
+    # Get newest videos
+    newest_videos = Video.query.filter_by(
+        is_active=True
+    ).order_by(Video.created_at.desc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    
+    # Format results
+    videos_data = []
+    for video in newest_videos.items:
+        videos_data.append({
+            'id': video.id,
+            'title': video.title,
+            'thumbnail_url': video.thumbnail_url,
+            'duration': video.duration,
+            'views': video.views,
+            'likes': video.likes,
+            'created_at': video.created_at.isoformat() if video.created_at else None,
+            'slug': slugify(video.title),
+            'category': {
+                'id': video.category.id,
+                'name': video.category.name,
+                'slug': video.category.slug
+            } if video.category else None,
+        })
+    
+    return jsonify({
+        'success': True,
+        'videos': videos_data,
+        'pagination': {
+            'page': newest_videos.page,
+            'per_page': newest_videos.per_page,
+            'total': newest_videos.total,
+            'pages': newest_videos.pages,
+            'has_next': newest_videos.has_next,
+            'has_prev': newest_videos.has_prev,
+            'next_num': newest_videos.next_num if newest_videos.has_next else None,
+            'prev_num': newest_videos.prev_num if newest_videos.has_prev else None
+        }
+    })
+
+@videos_bp.route('/featured', methods=['GET'])
+def get_featured_videos():
+    """Get featured videos"""
+    limit = request.args.get('limit', 8, type=int)
+    
+    # Limit to avoid overloading the server
+    limit = min(limit, 50)
+    
+    # Get featured videos
+    featured_videos = Video.query.filter_by(
+        is_featured=True, 
+        is_active=True
+    ).order_by(Video.created_at.desc()).limit(limit).all()
+    
+    # Format results
+    videos_data = []
+    for video in featured_videos:
+        videos_data.append({
+            'id': video.id,
+            'title': video.title,
+            'thumbnail_url': video.thumbnail_url,
+            'duration': video.duration,
+            'views': video.views,
+            'likes': video.likes,
+            'created_at': video.created_at.isoformat() if video.created_at else None,
+            'slug': slugify(video.title),
+            'category': {
+                'id': video.category.id,
+                'name': video.category.name,
+                'slug': video.category.slug
+            } if video.category else None,
+        })
+    
+    return jsonify({
+        'success': True,
+        'videos': videos_data
+    })
