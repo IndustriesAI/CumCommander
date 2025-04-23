@@ -1,8 +1,8 @@
 """
-VibeStream - Server Runner
-This file is used to run the FastAPI application with Uvicorn
+Simple script to run the VibeStream application
 """
-import uvicorn
+from main import app
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=5000, reload=True)
+    # Start the server
+    app.run(host="0.0.0.0", port=5000, debug=True)

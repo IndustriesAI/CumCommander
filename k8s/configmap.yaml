@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  database_url: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)"
+  redis_url: "redis://redis:6379/0"
+  api_url: "https://api.vibestream.com"
+  frontend_url: "https://vibestream.com"
+  postgres_db: "vibestream"
+  email_from: "noreply@vibestream.com"
+  trending_videos_threshold: "1000"
+  featured_videos_limit: "10"
+  default_categories: "amateur,asian,blonde,brunette,ebony,latina,lesbian,milf,teen,anal"

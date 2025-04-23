@@ -1,19 +1,10 @@
 import { AppProps } from 'next/app';
-import { useEffect } from 'react';
 import Head from 'next/head';
 import Layout from '../components/layout/Layout';
 import { DataProvider } from '../services/store';
 import '../styles/globals.css';
 
 function MyApp({ Component, pageProps }: AppProps) {
-  // Fix issue with server-side rendering of motion animations
-  useEffect(() => {
-    const style = document.getElementById('server-side-styles');
-    if (style) {
-      style.parentNode?.removeChild(style);
-    }
-  }, []);
-
   return (
     <>
       <Head>

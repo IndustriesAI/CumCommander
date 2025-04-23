@@ -1,118 +1,53 @@
 {% extends "base.html" %}
 
-{% block title %}VibeStream - Adult Content Aggregation Platform{% endblock %}
+{% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<div class="container my-4">
-    <h1 class="mb-4">Welcome to VibeStream</h1>
-    
-    {% if featured_videos %}
-    <section class="featured-videos mb-5">
-        <h2 class="section-title mb-3">Featured Videos</h2>
+<div class="featured-section">
+    <div class="container py-4">
+        <h2 class="mb-4">Featured Videos</h2>
         <div class="row">
             {% for video in featured_videos %}
-            <div class="col-md-3 mb-4">
-                <div class="card video-card h-100">
-                    <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">
-                        <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="{{ video.title }}">
-                        <div class="duration-badge">{{ video.duration | format_duration }}</div>
-                    </a>
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="{{ video.title }}">
                     <div class="card-body">
-                        <h5 class="card-title">
-                            <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">{{ video.title }}</a>
-                        </h5>
-                        <div class="video-meta">
-                            <span class="views"><i class="bi bi-eye"></i> {{ video.views }}</span>
-                            <span class="likes"><i class="bi bi-heart"></i> {{ video.likes }}</span>
-                            {% if video.category %}
-                            <span class="category">
-                                <a href="{{ url_for('views.category', slug=video.category.slug) }}">{{ video.category.name }}</a>
-                            </span>
-                            {% endif %}
+                        <h5 class="card-title">{{ video.title }}</h5>
+                        <p class="card-text">{{ video.description|truncate(100) }}</p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div class="btn-group">
+                                <a href="{{ url_for('video_detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">Watch</a>
+                            </div>
+                            <small class="text-muted">{{ video.views }} views</small>
                         </div>
                     </div>
                 </div>
             </div>
             {% endfor %}
         </div>
-    </section>
-    {% endif %}
-    
-    {% if trending_videos %}
-    <section class="trending-videos mb-5">
-        <h2 class="section-title mb-3">Trending Videos</h2>
-        <div class="row">
-            {% for video in trending_videos %}
-            <div class="col-md-2 mb-4">
-                <div class="card video-card h-100">
-                    <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">
-                        <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="{{ video.title }}">
-                        <div class="duration-badge">{{ video.duration | format_duration }}</div>
-                    </a>
-                    <div class="card-body">
-                        <h5 class="card-title">
-                            <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">{{ video.title }}</a>
-                        </h5>
-                        <div class="video-meta">
-                            <span class="views"><i class="bi bi-eye"></i> {{ video.views }}</span>
+    </div>
+</div>
+
+<div class="container">
+    <h2 class="mb-4">Latest Videos</h2>
+    <div class="row">
+        {% for video in latest_videos %}
+        <div class="col-md-4">
+            <div class="card h-100">
+                <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="{{ video.title }}">
+                <div class="card-body">
+                    <h5 class="card-title">{{ video.title }}</h5>
+                    <p class="card-text">{{ video.description|truncate(100) }}</p>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="btn-group">
+                            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">Watch</a>
                         </div>
+                        <small class="text-muted">{{ video.views }} views</small>
                     </div>
                 </div>
             </div>
-            {% endfor %}
         </div>
-        <div class="text-center">
-            <a href="{{ url_for('views.trending') }}" class="btn btn-primary">See More Trending Videos</a>
-        </div>
-    </section>
-    {% endif %}
-    
-    {% if newest_videos %}
-    <section class="newest-videos mb-5">
-        <h2 class="section-title mb-3">Newest Videos</h2>
-        <div class="row">
-            {% for video in newest_videos %}
-            <div class="col-md-2 mb-4">
-                <div class="card video-card h-100">
-                    <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">
-                        <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="{{ video.title }}">
-                        <div class="duration-badge">{{ video.duration | format_duration }}</div>
-                    </a>
-                    <div class="card-body">
-                        <h5 class="card-title">
-                            <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">{{ video.title }}</a>
-                        </h5>
-                        <div class="video-meta">
-                            <span class="date"><i class="bi bi-calendar"></i> {{ video.created_at | format_date }}</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        <div class="text-center">
-            <a href="{{ url_for('views.newest') }}" class="btn btn-primary">See More New Videos</a>
-        </div>
-    </section>
-    {% endif %}
-    
-    {% if categories %}
-    <section class="categories mb-5">
-        <h2 class="section-title mb-3">Categories</h2>
-        <div class="row">
-            {% for category in categories %}
-            <div class="col-md-2 col-sm-4 col-6 mb-3">
-                <a href="{{ url_for('views.category', slug=category.slug) }}" class="category-link">
-                    <div class="card category-card text-center">
-                        <div class="card-body">
-                            <h5 class="card-title">{{ category.name }}</h5>
-                        </div>
-                    </div>
-                </a>
-            </div>
-            {% endfor %}
-        </div>
-    </section>
-    {% endif %}
+        {% endfor %}
+    </div>
 </div>
 {% endblock %}

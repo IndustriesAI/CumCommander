@@ -1,11 +1,8 @@
 import { useState, useEffect } from 'react';
 import { GetServerSideProps } from 'next';
-import { motion } from 'framer-motion';
-import AnimatedLayout from '../components/layout/AnimatedLayout';
-import EnhancedVideoGrid from '../components/videos/EnhancedVideoGrid';
-import EnhancedCategoryGrid from '../components/categories/EnhancedCategoryGrid';
-import { fadeInScale, slideInBottom, staggerContainer } from '../utils/animations';
-import FloatingAd from '../components/ads/FloatingAd';
+import Layout from '../components/layout/Layout';
+import VideoGrid from '../components/videos/VideoGrid';
+import CategoryGrid from '../components/categories/CategoryGrid';
 
 // API types
 interface Video {
@@ -58,16 +55,10 @@ export default function Home({ featured, trending, newest, categories }: HomePag
   }, []);
 
   return (
-    <AnimatedLayout>
+    <Layout>
       {/* Hero Section with Featured Videos */}
       <section className="mb-12">
-        <motion.div
-          className="relative rounded-xl overflow-hidden"
-          variants={fadeInScale}
-          initial="hidden"
-          animate="show"
-          whileHover="hover"
-        >
+        <div className="relative rounded-xl overflow-hidden">
           {featured && featured.length > 0 && (
             <div className="relative aspect-video">
               <div 
@@ -81,124 +72,87 @@ export default function Home({ featured, trending, newest, categories }: HomePag
               <div className="absolute inset-0 bg-black bg-opacity-60" />
               
               <div className="absolute inset-0 flex flex-col justify-center items-center p-6 text-center">
-                <motion.h1 
-                  className="text-3xl md:text-5xl font-bold mb-4 text-white"
-                  initial={{ opacity: 0, y: -20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.2 }}
-                >
+                <h1 className="text-3xl md:text-5xl font-bold mb-4 text-white">
                   Welcome to VibeStream
-                </motion.h1>
-                <motion.p 
-                  className="text-lg md:text-xl text-white mb-8 max-w-2xl"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.5, delay: 0.4 }}
-                >
+                </h1>
+                <p className="text-lg md:text-xl text-white mb-8 max-w-2xl">
                   Discover the hottest videos and enjoy an immersive viewing experience
-                </motion.p>
+                </p>
                 
-                <motion.div
-                  className="flex flex-wrap justify-center gap-4"
-                  variants={staggerContainer}
-                  initial="hidden"
-                  animate="show"
-                >
-                  <motion.a 
+                <div className="flex flex-wrap justify-center gap-4">
+                  <a 
                     href="#trending"
                     className="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-full transition-colors"
-                    variants={fadeInScale}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
                   >
                     Trending Videos
-                  </motion.a>
-                  <motion.a 
+                  </a>
+                  <a 
                     href="#categories"
                     className="bg-transparent border-2 border-white text-white font-bold py-3 px-6 rounded-full hover:bg-white hover:text-black transition-colors"
-                    variants={fadeInScale}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
                   >
                     Browse Categories
-                  </motion.a>
-                </motion.div>
+                  </a>
+                </div>
               </div>
             </div>
           )}
-        </motion.div>
+        </div>
       </section>
 
       {/* Featured Videos Section */}
-      <motion.section 
-        className="mb-12"
-        variants={slideInBottom}
-        initial="hidden"
-        animate="show"
-        viewport={{ once: true }}
-      >
-        <EnhancedVideoGrid 
+      <section className="mb-12">
+        <h2 className="text-2xl font-bold mb-6">Featured Videos</h2>
+        <VideoGrid 
           videos={featured} 
-          title="Featured Videos" 
-          loading={isLoading}
         />
-      </motion.section>
+      </section>
 
       {/* Trending Videos Section */}
-      <motion.section 
-        id="trending" 
-        className="mb-12"
-        variants={slideInBottom}
-        initial="hidden"
-        animate="show"
-        viewport={{ once: true }}
-      >
-        <EnhancedVideoGrid 
+      <section id="trending" className="mb-12">
+        <h2 className="text-2xl font-bold mb-6">Trending Now</h2>
+        <VideoGrid 
           videos={trending} 
-          title="Trending Now" 
-          loading={isLoading}
         />
-      </motion.section>
+      </section>
 
       {/* Categories Section */}
-      <motion.section 
-        id="categories" 
-        className="mb-12"
-        variants={slideInBottom}
-        initial="hidden"
-        animate="show"
-        viewport={{ once: true }}
-      >
-        <EnhancedCategoryGrid 
+      <section id="categories" className="mb-12">
+        <h2 className="text-2xl font-bold mb-6">Browse Categories</h2>
+        <CategoryGrid 
           categories={categories} 
-          title="Browse Categories" 
-          loading={isLoading}
         />
-      </motion.section>
+      </section>
 
       {/* New Videos Section */}
-      <motion.section 
-        className="mb-12"
-        variants={slideInBottom}
-        initial="hidden"
-        animate="show"
-        viewport={{ once: true }}
-      >
-        <EnhancedVideoGrid 
+      <section className="mb-12">
+        <h2 className="text-2xl font-bold mb-6">Recently Added</h2>
+        <VideoGrid 
           videos={newest} 
-          title="Recently Added" 
-          loading={isLoading}
         />
-      </motion.section>
+      </section>
 
-      {/* Floating ad that appears conditionally */}
+      {/* Floating ad that appears conditionally - replaced with static version */}
       {showAd && (
-        <FloatingAd 
-          position="bottom-right" 
-          onClose={() => setShowAd(false)} 
-        />
+        <div className="fixed bottom-4 right-4 bg-gray-800 rounded-lg shadow-lg p-4 max-w-xs z-50">
+          <div className="flex justify-between items-start mb-2">
+            <p className="font-bold text-sm">Special Offer</p>
+            <button 
+              onClick={() => setShowAd(false)}
+              className="text-gray-400 hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="text-sm mb-3">Upgrade to VibeStream Premium for an ad-free experience!</p>
+          <a 
+            href="/premium" 
+            className="block w-full bg-blue-600 hover:bg-blue-700 text-center py-2 rounded text-sm font-bold transition-colors"
+          >
+            Learn More
+          </a>
+        </div>
       )}
-    </AnimatedLayout>
+    </Layout>
   );
 }
 

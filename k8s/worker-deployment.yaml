@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      containers:
+      - name: worker
+        image: videoplatform/backend:latest
+        command: ["celery", "-A", "tasks.celery_app", "worker", "--loglevel=info"]
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: database_url
+        - name: REDIS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: redis_url
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: secret_key
+        - name: STREAMTAPE_LOGIN
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: streamtape_login
+        - name: STREAMTAPE_KEY
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: streamtape_key
+        - name: LINKVERTIZE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: linkvertize_api_key
+        # Social media credentials
+        - name: TWITTER_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: twitter_api_key
+        - name: TWITTER_API_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: twitter_api_secret
+        - name: TWITTER_ACCESS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: twitter_access_token
+        - name: TWITTER_ACCESS_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: twitter_access_secret
+        - name: REDDIT_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: reddit_client_id
+        - name: REDDIT_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: reddit_client_secret
+        - name: TELEGRAM_BOT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: telegram_bot_token
+        - name: TELEGRAM_CHAT_ID
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: telegram_chat_id
+        - name: DISCORD_BOT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: discord_bot_token
+        - name: DISCORD_CHANNEL_ID
+          valueFrom:
+            secretKeyRef:
+              name: social-secrets
+              key: discord_channel_id
+        # Email service credentials
+        - name: SENDGRID_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: email-secrets
+              key: sendgrid_api_key
+        - name: EMAIL_FROM
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: email_from
+        resources:
+          limits:
+            cpu: "1"
+            memory: "1Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"

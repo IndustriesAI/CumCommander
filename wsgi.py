@@ -1,10 +1,11 @@
 """
-VibeStream - WSGI Application Entry Point
+WSGI entry point for the VibeStream application.
+This file is loaded by gunicorn in the Start application workflow.
 """
-from app import app as application
+from main import app as application
 
-# This allows Gunicorn to find the application
-app = application
+# This file is needed for gunicorn to find the application
+# The variable name "application" is required by gunicorn's convention
 
 if __name__ == "__main__":
     application.run()

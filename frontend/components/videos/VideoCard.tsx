@@ -15,7 +15,7 @@ export default function VideoCard({
   video,
   size = 'medium',
   showCategory = false,
-  className = '',
+  className = ''
 }: VideoCardProps) {
   // Format duration (seconds to MM:SS)
   const formatDuration = (seconds: number): string => {
@@ -67,10 +67,10 @@ export default function VideoCard({
 
   return (
     <Link href={`/videos/${video.id}`} legacyBehavior>
-      <a className={`block ${styles.card} hover:opacity-90 transition-opacity duration-200 ${className}`}>
+      <a className={`block ${styles.card} ${className}`}>
         <div className="bg-gray-800 rounded-lg overflow-hidden">
           {/* Thumbnail */}
-          <div className={`relative ${styles.imageContainer}`}>
+          <div className={`relative ${styles.imageContainer} overflow-hidden`}>
             <img
               src={video.thumbnail_url}
               alt={video.title}

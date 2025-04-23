@@ -1,8 +1,7 @@
-import { motion } from 'framer-motion';
 import { Video } from '../../services/api';
-import AnimatedVideoCard from './AnimatedVideoCard';
+import VideoCard from './VideoCard';
 
-interface AnimatedVideoGridProps {
+interface VideoGridProps {
   videos: Video[];
   className?: string;
   columns?: number;
@@ -10,25 +9,13 @@ interface AnimatedVideoGridProps {
   emptyMessage?: string;
 }
 
-// Container animation variants
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.06,
-      delayChildren: 0.1
-    }
-  }
-};
-
-export default function AnimatedVideoGrid({
+export default function VideoGrid({
   videos,
   className = '',
   columns = 4,
   showCategory = false,
   emptyMessage = 'No videos found'
-}: AnimatedVideoGridProps) {
+}: VideoGridProps) {
   // Determine grid columns based on count parameter
   const getGridCols = (): string => {
     switch (columns) {
@@ -49,35 +36,24 @@ export default function AnimatedVideoGrid({
     }
   };
 
-  // If no videos, show empty message with animation
+  // If no videos, show empty message
   if (!videos || videos.length === 0) {
     return (
-      <motion.div 
-        className={`text-center py-12 ${className}`}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
+      <div className={`text-center py-12 ${className}`}>
         <p className="text-gray-400">{emptyMessage}</p>
-      </motion.div>
+      </div>
     );
   }
 
   return (
-    <motion.div 
-      className={`grid ${getGridCols()} gap-4 ${className}`}
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-    >
-      {videos.map((video, index) => (
-        <AnimatedVideoCard
+    <div className={`grid ${getGridCols()} gap-4 ${className}`}>
+      {videos.map((video) => (
+        <VideoCard
           key={video.id}
           video={video}
           showCategory={showCategory}
-          index={index}
         />
       ))}
-    </motion.div>
+    </div>
   );
 }

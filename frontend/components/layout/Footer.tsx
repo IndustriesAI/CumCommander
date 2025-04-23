@@ -1,158 +1,131 @@
 import Link from 'next/link';
-import { FaTwitter, FaFacebook, FaInstagram, FaYoutube } from 'react-icons/fa';
-import { motion } from 'framer-motion';
+import { FaGithub, FaTwitter, FaInstagram, FaYoutube } from 'react-icons/fa';
 
-const Footer: React.FC = () => {
-  const currentYear = new Date().getFullYear();
-  
+export default function Footer() {
   return (
-    <footer className="bg-gray-900 py-12 mt-12">
+    <footer className="bg-gray-800 text-white py-8">
       <div className="container mx-auto px-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Brand */}
-          <div>
+          {/* Brand & Info */}
+          <div className="col-span-1 md:col-span-1">
             <Link href="/" legacyBehavior>
               <a className="inline-block mb-4">
-                <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">
-                  VibeStream
-                </span>
+                <span className="text-xl font-bold">Vibe<span className="text-blue-400">Stream</span></span>
               </a>
             </Link>
-            <p className="text-gray-400 mb-4">
-              Discover and enjoy the best video content all in one place. VibeStream brings you trending and curated videos from around the web.
+            <p className="text-gray-400 text-sm mb-4">
+              Discover and enjoy the best video content. VibeStream offers a premium viewing experience with content from around the world.
             </p>
             <div className="flex space-x-4">
-              <motion.a 
-                href="https://twitter.com" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-gray-400 hover:text-blue-400 transition-colors"
-                whileHover={{ scale: 1.2 }}
-                whileTap={{ scale: 0.9 }}
-              >
+              <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white transition-colors">
+                <FaGithub size={20} />
+              </a>
+              <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white transition-colors">
                 <FaTwitter size={20} />
-              </motion.a>
-              <motion.a 
-                href="https://facebook.com" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-gray-400 hover:text-blue-400 transition-colors"
-                whileHover={{ scale: 1.2 }}
-                whileTap={{ scale: 0.9 }}
-              >
-                <FaFacebook size={20} />
-              </motion.a>
-              <motion.a 
-                href="https://instagram.com" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-gray-400 hover:text-blue-400 transition-colors"
-                whileHover={{ scale: 1.2 }}
-                whileTap={{ scale: 0.9 }}
-              >
+              </a>
+              <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white transition-colors">
                 <FaInstagram size={20} />
-              </motion.a>
-              <motion.a 
-                href="https://youtube.com" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-gray-400 hover:text-blue-400 transition-colors"
-                whileHover={{ scale: 1.2 }}
-                whileTap={{ scale: 0.9 }}
-              >
+              </a>
+              <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white transition-colors">
                 <FaYoutube size={20} />
-              </motion.a>
+              </a>
             </div>
           </div>
-          
+
           {/* Quick Links */}
-          <div>
-            <h3 className="text-lg font-semibold mb-4">Quick Links</h3>
+          <div className="col-span-1">
+            <h3 className="font-bold mb-4 text-lg">Quick Links</h3>
             <ul className="space-y-2">
               <li>
                 <Link href="/" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Home</a>
+                  <a className="text-gray-400 hover:text-white transition-colors">Home</a>
                 </Link>
               </li>
               <li>
                 <Link href="/trending" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Trending</a>
+                  <a className="text-gray-400 hover:text-white transition-colors">Trending</a>
                 </Link>
               </li>
               <li>
                 <Link href="/categories" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Categories</a>
+                  <a className="text-gray-400 hover:text-white transition-colors">Categories</a>
                 </Link>
               </li>
               <li>
                 <Link href="/featured" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Featured</a>
+                  <a className="text-gray-400 hover:text-white transition-colors">Featured</a>
                 </Link>
               </li>
             </ul>
           </div>
-          
-          {/* Categories */}
-          <div>
-            <h3 className="text-lg font-semibold mb-4">Categories</h3>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/categories/trending" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Trending</a>
-                </Link>
-              </li>
-              <li>
-                <Link href="/categories/featured" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Featured</a>
-                </Link>
-              </li>
-              <li>
-                <Link href="/categories/popular" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Popular</a>
-                </Link>
-              </li>
-              <li>
-                <Link href="/categories/new" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">New Releases</a>
-                </Link>
-              </li>
-            </ul>
-          </div>
-          
+
           {/* Legal */}
-          <div>
-            <h3 className="text-lg font-semibold mb-4">Legal</h3>
+          <div className="col-span-1">
+            <h3 className="font-bold mb-4 text-lg">Legal</h3>
             <ul className="space-y-2">
               <li>
                 <Link href="/terms" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Terms of Service</a>
+                  <a className="text-gray-400 hover:text-white transition-colors">Terms of Service</a>
                 </Link>
               </li>
               <li>
                 <Link href="/privacy" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Privacy Policy</a>
+                  <a className="text-gray-400 hover:text-white transition-colors">Privacy Policy</a>
                 </Link>
               </li>
               <li>
-                <Link href="/cookies" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">Cookie Policy</a>
+                <Link href="/content-policy" legacyBehavior>
+                  <a className="text-gray-400 hover:text-white transition-colors">Content Policy</a>
                 </Link>
               </li>
               <li>
                 <Link href="/dmca" legacyBehavior>
-                  <a className="text-gray-400 hover:text-blue-400 transition-colors">DMCA</a>
+                  <a className="text-gray-400 hover:text-white transition-colors">DMCA</a>
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Contact & Support */}
+          <div className="col-span-1">
+            <h3 className="font-bold mb-4 text-lg">Support</h3>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/contact" legacyBehavior>
+                  <a className="text-gray-400 hover:text-white transition-colors">Contact Us</a>
+                </Link>
+              </li>
+              <li>
+                <Link href="/faq" legacyBehavior>
+                  <a className="text-gray-400 hover:text-white transition-colors">FAQ</a>
+                </Link>
+              </li>
+              <li>
+                <Link href="/report-content" legacyBehavior>
+                  <a className="text-gray-400 hover:text-white transition-colors">Report Content</a>
+                </Link>
+              </li>
+              <li>
+                <Link href="/premium" legacyBehavior>
+                  <a className="text-gray-400 hover:text-white transition-colors">Premium</a>
                 </Link>
               </li>
             </ul>
           </div>
         </div>
-        
-        <div className="border-t border-gray-800 mt-12 pt-8 text-center text-gray-400">
-          <p>&copy; {currentYear} VibeStream. All rights reserved.</p>
+
+        <div className="border-t border-gray-700 mt-8 pt-6 text-sm text-gray-500 flex flex-col md:flex-row justify-between items-center">
+          <p>&copy; {new Date().getFullYear()} VibeStream. All rights reserved.</p>
+          <p className="mt-2 md:mt-0">
+            <Link href="/terms" legacyBehavior>
+              <a className="text-gray-500 hover:text-gray-400 mr-4">Terms</a>
+            </Link>
+            <Link href="/privacy" legacyBehavior>
+              <a className="text-gray-500 hover:text-gray-400">Privacy</a>
+            </Link>
+          </p>
         </div>
       </div>
     </footer>
   );
-};
-
-export default Footer;
+}

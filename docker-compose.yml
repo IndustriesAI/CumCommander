@@ -1,79 +1,92 @@
 version: '3.8'
 
 services:
-  # PostgreSQL database
-  postgres:
-    image: postgres:15-alpine
-    environment:
-      POSTGRES_USER: ${PGUSER:-vibestream}
-      POSTGRES_PASSWORD: ${PGPASSWORD:-vibestream}
-      POSTGRES_DB: ${PGDATABASE:-vibestream}
-    volumes:
-      - postgres_data:/var/lib/postgres/data
-    ports:
-      - "${PGPORT:-5432}:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-vibestream}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # Backend API service
   api:
     build:
       context: .
       dockerfile: docker/Dockerfile.api
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      - DATABASE_URL=postgresql://${PGUSER:-vibestream}:${PGPASSWORD:-vibestream}@postgres:5432/${PGDATABASE:-vibestream}
-      - STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
-      - STREAMTAPE_KEY=${STREAMTAPE_KEY}
-      - SECRET_KEY=${SECRET_KEY:-verysecretsecretkey}
-      - DEBUG=${DEBUG:-False}
     ports:
       - "8000:8000"
     volumes:
-      - ./:/app
-      - ./static:/app/static
-    restart: unless-stopped
+      - .:/app
+      - /app/node_modules
+    env_file:
+      - .env
+    depends_on:
+      - db
+      - redis
+    command: uvicorn asgi:app --host 0.0.0.0 --port 8000 --reload
 
-  # Frontend Next.js application
-  frontend:
+  worker:
     build:
       context: .
-      dockerfile: docker/Dockerfile.frontend
+      dockerfile: docker/Dockerfile.api
+    volumes:
+      - .:/app
+      - /app/node_modules
+    env_file:
+      - .env
     depends_on:
-      - api
-    environment:
-      - NEXT_PUBLIC_API_URL=http://api:8000
-      - NEXT_PUBLIC_STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
-      - NEXT_PUBLIC_STREAMTAPE_KEY=${STREAMTAPE_KEY}
-    ports:
-      - "3000:3000"
-    restart: unless-stopped
+      - db
+      - redis
+    command: celery -A tasks.celery_app worker --loglevel=info
 
-  # Crux data aggregation service
+  flower:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    ports:
+      - "5555:5555"
+    depends_on:
+      - redis
+      - worker
+    command: celery -A tasks.celery_app flower --port=5555
+
   crux:
     build:
       context: .
       dockerfile: docker/Dockerfile.crux
-    depends_on:
-      postgres:
-        condition: service_healthy
-      api:
-        condition: service_started
-    environment:
-      - DATABASE_URL=postgresql://${PGUSER:-vibestream}:${PGPASSWORD:-vibestream}@postgres:5432/${PGDATABASE:-vibestream}
-      - STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
-      - STREAMTAPE_KEY=${STREAMTAPE_KEY}
-      - REQUEST_DELAY=${REQUEST_DELAY:-2}
-      - MAX_VIDEOS_PER_RUN=${MAX_VIDEOS_PER_RUN:-10}
     volumes:
-      - ./crux:/app/crux
-    restart: unless-stopped
+      - ./crux:/app
+    env_file:
+      - .env
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: postgres:14-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
+      - POSTGRES_DB=${DB_NAME:-vibestream}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:6-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    env_file:
+      - .env
+    depends_on:
+      - api
+    command: npm run dev
 
 volumes:
   postgres_data:
-    driver: local
+  redis_data:

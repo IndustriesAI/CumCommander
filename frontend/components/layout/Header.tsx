@@ -1,186 +1,141 @@
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState } from 'react';
 import { FaSearch, FaUser, FaBars, FaTimes } from 'react-icons/fa';
 
-const Header: React.FC = () => {
+export default function Header() {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
   const router = useRouter();
-  
-  // Handle search submission
+
+  const toggleMenu = () => {
+    setIsMenuOpen(!isMenuOpen);
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchQuery('');
-      setMobileMenuOpen(false);
+      router.push(`/search?q=${encodeURIComponent(searchQuery)}`);
     }
   };
-  
-  // Handle scroll events for header styling
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 10);
-    };
-    
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-  
+
   return (
-    <header 
-      className={`sticky top-0 z-50 w-full ${
-        isScrolled 
-          ? 'bg-gray-900 shadow-lg' 
-          : 'bg-gradient-to-b from-gray-900 to-transparent'
-      } transition-all duration-300`}
-    >
-      <div className="container mx-auto px-4">
-        <div className="flex items-center justify-between h-16">
+    <header className="bg-gray-800 shadow-md">
+      <div className="container mx-auto px-4 py-3">
+        <div className="flex items-center justify-between">
           {/* Logo */}
           <Link href="/" legacyBehavior>
-            <motion.a
-              className="flex items-center"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-            >
-              <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">
-                VibeStream
-              </span>
-            </motion.a>
+            <a className="flex items-center">
+              <span className="text-2xl font-bold text-white">Vibe<span className="text-blue-400">Stream</span></span>
+            </a>
           </Link>
-          
+
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center space-x-6">
             <Link href="/" legacyBehavior>
-              <a className={`hover:text-blue-400 transition-colors ${
-                router.pathname === '/' ? 'text-blue-400' : ''
-              }`}>
+              <a className={`text-white hover:text-blue-300 transition-colors ${router.pathname === '/' ? 'font-medium text-blue-400' : ''}`}>
                 Home
               </a>
             </Link>
             <Link href="/trending" legacyBehavior>
-              <a className={`hover:text-blue-400 transition-colors ${
-                router.pathname === '/trending' ? 'text-blue-400' : ''
-              }`}>
+              <a className={`text-white hover:text-blue-300 transition-colors ${router.pathname === '/trending' ? 'font-medium text-blue-400' : ''}`}>
                 Trending
               </a>
             </Link>
             <Link href="/categories" legacyBehavior>
-              <a className={`hover:text-blue-400 transition-colors ${
-                router.pathname === '/categories' ? 'text-blue-400' : ''
-              }`}>
+              <a className={`text-white hover:text-blue-300 transition-colors ${router.pathname === '/categories' ? 'font-medium text-blue-400' : ''}`}>
                 Categories
               </a>
             </Link>
+            <Link href="/featured" legacyBehavior>
+              <a className={`text-white hover:text-blue-300 transition-colors ${router.pathname === '/featured' ? 'font-medium text-blue-400' : ''}`}>
+                Featured
+              </a>
+            </Link>
           </nav>
-          
-          {/* Desktop Search & User */}
+
+          {/* Search and User */}
           <div className="hidden md:flex items-center space-x-4">
             <form onSubmit={handleSearch} className="relative">
               <input
                 type="text"
                 placeholder="Search videos..."
+                className="bg-gray-700 text-white px-4 py-2 rounded-full w-48 focus:outline-none focus:ring-2 focus:ring-blue-400"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-gray-800 rounded-full py-2 pl-10 pr-4 w-40 lg:w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-gray-700 transition-all"
               />
-              <FaSearch className="absolute left-3 top-2.5 text-gray-400" />
-            </form>
-            
-            <Link href="/login" legacyBehavior>
-              <motion.a
-                className="flex items-center justify-center rounded-full bg-gray-800 hover:bg-gray-700 w-9 h-9 transition-colors"
-                whileHover={{ scale: 1.1 }}
-                whileTap={{ scale: 0.9 }}
+              <button 
+                type="submit" 
+                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white"
               >
+                <FaSearch />
+              </button>
+            </form>
+            <Link href="/login" legacyBehavior>
+              <a className="p-2 rounded-full bg-gray-700 hover:bg-gray-600 text-white transition-colors">
                 <FaUser />
-              </motion.a>
+              </a>
             </Link>
           </div>
-          
-          {/* Mobile menu button */}
-          <div className="flex md:hidden">
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              {mobileMenuOpen ? <FaTimes size={24} /> : <FaBars size={24} />}
-            </button>
-          </div>
-        </div>
-      </div>
-      
-      {/* Mobile menu */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="md:hidden bg-gray-900"
+
+          {/* Mobile Menu Button */}
+          <button 
+            className="md:hidden text-white p-2" 
+            onClick={toggleMenu}
+            aria-label="Toggle menu"
           >
-            <div className="container mx-auto px-4 py-4">
-              <form onSubmit={handleSearch} className="relative mb-4">
+            {isMenuOpen ? <FaTimes size={24} /> : <FaBars size={24} />}
+          </button>
+        </div>
+
+        {/* Mobile Menu */}
+        {isMenuOpen && (
+          <div className="md:hidden mt-2 py-4">
+            <nav className="flex flex-col space-y-3">
+              <Link href="/" legacyBehavior>
+                <a className={`text-white hover:text-blue-300 py-2 transition-colors ${router.pathname === '/' ? 'font-medium text-blue-400' : ''}`}>
+                  Home
+                </a>
+              </Link>
+              <Link href="/trending" legacyBehavior>
+                <a className={`text-white hover:text-blue-300 py-2 transition-colors ${router.pathname === '/trending' ? 'font-medium text-blue-400' : ''}`}>
+                  Trending
+                </a>
+              </Link>
+              <Link href="/categories" legacyBehavior>
+                <a className={`text-white hover:text-blue-300 py-2 transition-colors ${router.pathname === '/categories' ? 'font-medium text-blue-400' : ''}`}>
+                  Categories
+                </a>
+              </Link>
+              <Link href="/featured" legacyBehavior>
+                <a className={`text-white hover:text-blue-300 py-2 transition-colors ${router.pathname === '/featured' ? 'font-medium text-blue-400' : ''}`}>
+                  Featured
+                </a>
+              </Link>
+              <form onSubmit={handleSearch} className="relative mt-2">
                 <input
                   type="text"
                   placeholder="Search videos..."
+                  className="bg-gray-700 text-white px-4 py-2 rounded-full w-full focus:outline-none focus:ring-2 focus:ring-blue-400"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-gray-800 rounded-full py-2 pl-10 pr-4 w-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-gray-700 transition-all"
                 />
-                <FaSearch className="absolute left-3 top-2.5 text-gray-400" />
+                <button 
+                  type="submit" 
+                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white"
+                >
+                  <FaSearch />
+                </button>
               </form>
-              
-              <nav className="flex flex-col space-y-4 pb-4">
-                <Link href="/" legacyBehavior>
-                  <a 
-                    className={`hover:text-blue-400 transition-colors ${
-                      router.pathname === '/' ? 'text-blue-400' : ''
-                    }`}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    Home
-                  </a>
-                </Link>
-                <Link href="/trending" legacyBehavior>
-                  <a 
-                    className={`hover:text-blue-400 transition-colors ${
-                      router.pathname === '/trending' ? 'text-blue-400' : ''
-                    }`}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    Trending
-                  </a>
-                </Link>
-                <Link href="/categories" legacyBehavior>
-                  <a 
-                    className={`hover:text-blue-400 transition-colors ${
-                      router.pathname === '/categories' ? 'text-blue-400' : ''
-                    }`}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    Categories
-                  </a>
-                </Link>
-                <Link href="/login" legacyBehavior>
-                  <a 
-                    className="hover:text-blue-400 transition-colors"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    Login / Register
-                  </a>
-                </Link>
-              </nav>
-            </div>
-          </motion.div>
+              <Link href="/login" legacyBehavior>
+                <a className="text-white hover:text-blue-300 py-2 transition-colors">
+                  Login / Register
+                </a>
+              </Link>
+            </nav>
+          </div>
         )}
-      </AnimatePresence>
+      </div>
     </header>
   );
-};
-
-export default Header;
+}
