@@ -15,9 +15,16 @@ logger.info("VibeStream application started")
 app = Flask(__name__)
 app.secret_key = os.environ.get("SESSION_SECRET", "vibestream_secret_key")
 
-# We'll skip importing monetization routes for now since we're using a simplified app
-# and don't have the full database setup required by the monetization module
-logger.info("Using simplified app without monetization module")
+# Set up API routes
+try:
+    from api_routes import api
+    app.register_blueprint(api)
+    logger.info("API routes registered")
+except ImportError as e:
+    logger.warning(f"Could not import API routes: {e}")
+
+# Configure upload folder
+app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
 
 # Sample data
 videos = [
