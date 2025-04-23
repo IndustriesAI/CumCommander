@@ -2,6 +2,7 @@ import { AppProps } from 'next/app';
 import { useEffect } from 'react';
 import Head from 'next/head';
 import Layout from '../components/layout/Layout';
+import { DataProvider } from '../services/store';
 import '../styles/globals.css';
 
 function MyApp({ Component, pageProps }: AppProps) {
@@ -21,9 +22,11 @@ function MyApp({ Component, pageProps }: AppProps) {
         <link rel="icon" href="/favicon.ico" />
         <title>VibeStream - Watch Amazing Videos</title>
       </Head>
-      <Layout>
-        <Component {...pageProps} />
-      </Layout>
+      <DataProvider>
+        <Layout>
+          <Component {...pageProps} />
+        </Layout>
+      </DataProvider>
     </>
   );
 }

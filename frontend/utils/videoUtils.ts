@@ -110,6 +110,16 @@ export const getCategoryName = (
 };
 
 /**
+ * Generate StreamTape embed code from a file ID
+ * @param fileId StreamTape file ID
+ * @returns HTML string for embedding StreamTape player
+ */
+export const generateStreamtapeEmbed = (fileId: string): string => {
+  const embedUrl = `https://streamtape.com/e/${fileId}`;
+  return `<iframe src="${embedUrl}" width="100%" height="100%" allowfullscreen allowtransparency allow="autoplay" scrolling="no" frameborder="0"></iframe>`;
+};
+
+/**
  * Get a video embed HTML from various sources
  * @param video Video object with embed details
  * @returns HTML string for embedding
@@ -120,7 +130,11 @@ export const getVideoEmbed = (video: any): string => {
   }
   
   if (video.streamtape_url) {
-    return `<iframe src="${video.streamtape_url}" width="100%" height="100%" style="border:none;" allowfullscreen></iframe>`;
+    return `<iframe src="${video.streamtape_url}" width="100%" height="100%" style="border:none;" allowfullscreen allowtransparency allow="autoplay" scrolling="no" frameborder="0"></iframe>`;
+  }
+  
+  if (video.streamtape_id) {
+    return generateStreamtapeEmbed(video.streamtape_id);
   }
   
   if (video.source_platform === 'youtube' && video.source_id) {
@@ -138,6 +152,7 @@ export const getVideoEmbed = (video: any): string => {
 export const isPlayable = (video: any): boolean => {
   return !!(
     video.streamtape_url || 
+    video.streamtape_id ||
     video.embed_code || 
     (video.source_platform === 'youtube' && video.source_id)
   );
