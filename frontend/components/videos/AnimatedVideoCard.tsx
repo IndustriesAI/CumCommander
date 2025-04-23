@@ -24,25 +24,18 @@ const imageVariants = {
   }
 };
 
-// Featured shimmer effect
-const featuredImageVariants = {
-  hover: { 
-    scale: 1.1,
-    transition: { duration: 0.3 }
-  },
-  shimmer: {
-    background: [
-      "linear-gradient(to right, rgba(96, 165, 250, 0) 0%, rgba(96, 165, 250, 0.1) 20%, rgba(96, 165, 250, 0.2) 40%, rgba(96, 165, 250, 0.1) 60%, rgba(96, 165, 250, 0) 80%)",
-      "linear-gradient(to right, rgba(96, 165, 250, 0) 20%, rgba(96, 165, 250, 0.1) 40%, rgba(96, 165, 250, 0.2) 60%, rgba(96, 165, 250, 0.1) 80%, rgba(96, 165, 250, 0) 100%)",
-      "linear-gradient(to right, rgba(96, 165, 250, 0) 40%, rgba(96, 165, 250, 0.1) 60%, rgba(96, 165, 250, 0.2) 80%, rgba(96, 165, 250, 0.1) 100%, rgba(96, 165, 250, 0) 120%)",
-      "linear-gradient(to right, rgba(96, 165, 250, 0) 0%, rgba(96, 165, 250, 0.1) 20%, rgba(96, 165, 250, 0.2) 40%, rgba(96, 165, 250, 0.1) 60%, rgba(96, 165, 250, 0) 80%)",
-    ],
+// Featured shimmer overlay
+const shimmerOverlayVariants = {
+  initial: { opacity: 0 },
+  shimmer: { 
+    opacity: [0, 0.1, 0],
+    backgroundImage: "linear-gradient(45deg, rgba(59, 130, 246, 0) 0%, rgba(59, 130, 246, 0.4) 50%, rgba(59, 130, 246, 0) 100%)",
     backgroundSize: "200% 100%",
-    backgroundPosition: ["0% 0%", "100% 0%", "0% 0%"],
+    backgroundPosition: ["100% 0%", "0% 0%", "100% 0%"],
     transition: {
-      duration: 3,
+      duration: 2,
       repeat: Infinity,
-      repeatType: "mirror"
+      ease: "easeInOut"
     }
   }
 };
@@ -70,7 +63,7 @@ const trendingBadgeVariants = {
     transition: {
       duration: 1.5,
       repeat: Infinity,
-      repeatType: "reverse"
+      repeatType: "reverse" as const
     }
   }
 };
@@ -193,24 +186,52 @@ export default function AnimatedVideoCard({
             {video.is_trending && (
               <motion.div 
                 className="absolute top-2 left-2 bg-red-500 px-2 py-1 text-xs rounded"
-                variants={trendingBadgeVariants}
-                initial="hidden"
-                animate={["visible", "pulse"]}
-                transition={{ delay: 0.3 }}
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ 
+                  opacity: 1, 
+                  scale: [1, 1.1, 1],
+                  transition: {
+                    opacity: { duration: 0.3, delay: 0.2 },
+                    scale: { 
+                      duration: 1.5, 
+                      repeat: Infinity, 
+                      repeatType: "reverse" as const 
+                    }
+                  }
+                }}
               >
                 Trending
               </motion.div>
             )}
             {video.is_featured && (
-              <motion.div 
-                className="absolute top-2 right-2 bg-blue-500 px-2 py-1 text-xs rounded"
-                variants={badgeVariants}
-                initial="hidden"
-                animate="visible"
-                transition={{ delay: 0.3 }}
-              >
-                Featured
-              </motion.div>
+              <>
+                <motion.div 
+                  className="absolute top-2 right-2 bg-blue-500 px-2 py-1 text-xs rounded"
+                  variants={badgeVariants}
+                  initial="hidden"
+                  animate="visible"
+                  transition={{ delay: 0.3 }}
+                >
+                  Featured
+                </motion.div>
+                <motion.div 
+                  className="absolute inset-0 pointer-events-none"
+                  initial={{ opacity: 0 }}
+                  animate={{ 
+                    opacity: [0, 0.1, 0],
+                    transition: {
+                      duration: 2.5,
+                      repeat: Infinity,
+                      repeatType: "reverse" as const
+                    }
+                  }}
+                  style={{
+                    backgroundImage: "linear-gradient(45deg, rgba(59, 130, 246, 0) 0%, rgba(59, 130, 246, 0.4) 50%, rgba(59, 130, 246, 0) 100%)",
+                    backgroundSize: "200% 100%",
+                    backgroundPosition: "100% 0%"
+                  }}
+                />
+              </>
             )}
           </div>
           
