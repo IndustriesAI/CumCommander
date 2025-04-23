@@ -15,6 +15,10 @@ logger.info("VibeStream application started")
 app = Flask(__name__)
 app.secret_key = os.environ.get("SESSION_SECRET", "vibestream_secret_key")
 
+# We'll skip importing monetization routes for now since we're using a simplified app
+# and don't have the full database setup required by the monetization module
+logger.info("Using simplified app without monetization module")
+
 # Sample data
 videos = [
     {

@@ -1,490 +1,450 @@
 """
 VibeStream - Monetization Routes
-FastAPI version
 """
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from pydantic import BaseModel, HttpUrl
+import os
+import json
+import logging
 from datetime import datetime
+from flask import Blueprint, jsonify, request, render_template, redirect, url_for, flash, abort
+from sqlalchemy.orm import joinedload
 
-from database import get_db
-from models import Video, User, MonetizationLink, GeoTargeting, VideoMonetization
-from auth_routes import get_current_user
-from admin_routes import require_admin
-
-# Create router
-router = APIRouter()
-
-# Pydantic models
-class MonetizationLinkBase(BaseModel):
-    name: str
-    base_url: HttpUrl
-    affiliate_id: Optional[str] = None
-    utm_source: Optional[str] = None
-    utm_medium: Optional[str] = None
-    utm_campaign: Optional[str] = None
-    is_active: bool = True
-
-class MonetizationLinkCreate(MonetizationLinkBase):
-    pass
-
-class MonetizationLinkResponse(MonetizationLinkBase):
-    id: int
-    created_at: datetime
-    updated_at: Optional[datetime] = None
-    
-    class Config:
-        orm_mode = True
-
-class GeoTargetingBase(BaseModel):
-    country_code: str
-    link_id: int
-    priority: int = 0
-    is_active: bool = True
-
-class GeoTargetingCreate(GeoTargetingBase):
-    pass
-
-class GeoTargetingResponse(GeoTargetingBase):
-    id: int
-    link: Optional[MonetizationLinkResponse] = None
-    
-    class Config:
-        orm_mode = True
-
-class VideoMonetizationBase(BaseModel):
-    video_id: int
-    monetization_type: str  # 'default', 'ads', 'links', 'both', 'none'
-    ad_frequency: Optional[int] = None
-    primary_link_id: Optional[int] = None
-    secondary_link_id: Optional[int] = None
-    is_active: bool = True
-
-class VideoMonetizationCreate(VideoMonetizationBase):
-    pass
-
-class VideoMonetizationResponse(VideoMonetizationBase):
-    id: int
-    primary_link: Optional[MonetizationLinkResponse] = None
-    secondary_link: Optional[MonetizationLinkResponse] = None
-    
-    class Config:
-        orm_mode = True
-
-# Monetization links
-@router.get("/links", response_model=List[MonetizationLinkResponse])
-async def get_monetization_links(
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Get all monetization links"""
-    links = db.query(MonetizationLink).all()
-    return links
-
-@router.post("/links", response_model=MonetizationLinkResponse)
-async def create_monetization_link(
-    link: MonetizationLinkCreate,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Create new monetization link"""
-    new_link = MonetizationLink(
-        name=link.name,
-        base_url=str(link.base_url),
-        affiliate_id=link.affiliate_id,
-        utm_source=link.utm_source,
-        utm_medium=link.utm_medium,
-        utm_campaign=link.utm_campaign,
-        is_active=link.is_active,
-        created_at=datetime.utcnow()
+# Import utilities and models
+try:
+    from models.monetization_tracking import (
+        MonetizationPlatform, MonetizationLink, MonetizationCampaign,
+        GeoTarget, LinkClick, Conversion, RevenueReport, MonetizationSetting
     )
-    
-    db.add(new_link)
-    db.commit()
-    db.refresh(new_link)
-    
-    return new_link
-
-@router.get("/links/{link_id}", response_model=MonetizationLinkResponse)
-async def get_monetization_link(
-    link_id: int,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Get monetization link by ID"""
-    link = db.query(MonetizationLink).filter(MonetizationLink.id == link_id).first()
-    
-    if not link:
-        raise HTTPException(status_code=404, detail="Monetization link not found")
-    
-    return link
-
-@router.put("/links/{link_id}", response_model=MonetizationLinkResponse)
-async def update_monetization_link(
-    link_id: int,
-    link_data: MonetizationLinkBase,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Update monetization link"""
-    link = db.query(MonetizationLink).filter(MonetizationLink.id == link_id).first()
-    
-    if not link:
-        raise HTTPException(status_code=404, detail="Monetization link not found")
-    
-    # Update fields
-    link.name = link_data.name
-    link.base_url = str(link_data.base_url)
-    link.affiliate_id = link_data.affiliate_id
-    link.utm_source = link_data.utm_source
-    link.utm_medium = link_data.utm_medium
-    link.utm_campaign = link_data.utm_campaign
-    link.is_active = link_data.is_active
-    link.updated_at = datetime.utcnow()
-    
-    db.commit()
-    db.refresh(link)
-    
-    return link
-
-@router.delete("/links/{link_id}")
-async def delete_monetization_link(
-    link_id: int,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Delete monetization link"""
-    link = db.query(MonetizationLink).filter(MonetizationLink.id == link_id).first()
-    
-    if not link:
-        raise HTTPException(status_code=404, detail="Monetization link not found")
-    
-    # Check if link is used in geo targeting
-    geo_targeting = db.query(GeoTargeting).filter(GeoTargeting.link_id == link_id).first()
-    
-    if geo_targeting:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot delete link used in geo targeting. Remove geo targeting rules first."
-        )
-    
-    # Check if link is used in video monetization
-    video_monetization = db.query(VideoMonetization).filter(
-        (VideoMonetization.primary_link_id == link_id) | 
-        (VideoMonetization.secondary_link_id == link_id)
-    ).first()
-    
-    if video_monetization:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot delete link used in video monetization. Update video monetization settings first."
-        )
-    
-    db.delete(link)
-    db.commit()
-    
-    return {"message": "Monetization link deleted"}
-
-# Geo targeting
-@router.get("/geo-targeting", response_model=List[GeoTargetingResponse])
-async def get_geo_targeting_rules(
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Get all geo targeting rules"""
-    rules = db.query(GeoTargeting).all()
-    
-    # Load the associated link for each rule
-    for rule in rules:
-        rule.link = db.query(MonetizationLink).filter(MonetizationLink.id == rule.link_id).first()
-    
-    return rules
-
-@router.post("/geo-targeting", response_model=GeoTargetingResponse)
-async def create_geo_targeting_rule(
-    rule: GeoTargetingCreate,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Create new geo targeting rule"""
-    # Verify link exists
-    link = db.query(MonetizationLink).filter(MonetizationLink.id == rule.link_id).first()
-    
-    if not link:
-        raise HTTPException(status_code=400, detail="Monetization link not found")
-    
-    # Check for duplicate rule
-    existing = db.query(GeoTargeting).filter(
-        GeoTargeting.country_code == rule.country_code
-    ).first()
-    
-    if existing:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Geo targeting rule already exists for country code {rule.country_code}"
-        )
-    
-    new_rule = GeoTargeting(
-        country_code=rule.country_code,
-        link_id=rule.link_id,
-        priority=rule.priority,
-        is_active=rule.is_active
+    from utils.monetization_tracking import (
+        generate_tracking_id, build_affiliate_url, parse_geo_targeting,
+        match_geo_target, calculate_revenue_metrics, extract_device_info
     )
+    from app import db
+except ImportError:
+    # Mock imports for development
+    logging.warning("Unable to import monetization models. Using mock objects.")
+    class MockDB:
+        def session(self):
+            class MockSession:
+                def add(self, obj): pass
+                def commit(self): pass
+                def query(self, *args): return self
+                def filter(self, *args): return self
+                def filter_by(self, **kwargs): return self
+                def options(self, *args): return self
+                def order_by(self, *args): return self
+                def all(self): return []
+                def first(self): return None
+                def one_or_none(self): return None
+            return MockSession()
+    db = MockDB()
     
-    db.add(new_rule)
-    db.commit()
-    db.refresh(new_rule)
+    # Mock model classes
+    class BaseModel:
+        id = None
+        
+    class MonetizationPlatform(BaseModel): pass
+    class MonetizationLink(BaseModel): pass
+    class MonetizationCampaign(BaseModel): pass
+    class GeoTarget(BaseModel): pass
+    class LinkClick(BaseModel): pass
+    class Conversion(BaseModel): pass
+    class RevenueReport(BaseModel): pass
+    class MonetizationSetting(BaseModel): pass
     
-    # Load the associated link
-    new_rule.link = link
-    
-    return new_rule
+    # Mock utility functions
+    def generate_tracking_id(*args, **kwargs): return "mock_tracking_id"
+    def build_affiliate_url(*args, **kwargs): return "https://example.com/mock-affiliate-url"
+    def parse_geo_targeting(*args, **kwargs): return []
+    def match_geo_target(*args, **kwargs): return None
+    def calculate_revenue_metrics(*args, **kwargs): return {"ctr": 0, "cvr": 0, "epc": 0, "ecpm": 0}
+    def extract_device_info(*args, **kwargs): return {"device_type": "desktop", "browser": "chrome", "os": "windows"}
 
-@router.put("/geo-targeting/{rule_id}", response_model=GeoTargetingResponse)
-async def update_geo_targeting_rule(
-    rule_id: int,
-    rule_data: GeoTargetingBase,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Update geo targeting rule"""
-    rule = db.query(GeoTargeting).filter(GeoTargeting.id == rule_id).first()
+# Set up logger
+logger = logging.getLogger(__name__)
+
+# Create Blueprint
+monetization = Blueprint('monetization', __name__, url_prefix='/monetization')
+
+# Routes
+
+@monetization.route('/')
+def index():
+    """Dashboard for monetization overview"""
+    # Get monetization platforms
+    platforms = db.session.query(MonetizationPlatform).filter_by(is_active=True).all()
     
-    if not rule:
-        raise HTTPException(status_code=404, detail="Geo targeting rule not found")
+    # Get recent links
+    recent_links = db.session.query(MonetizationLink).order_by(
+        MonetizationLink.created_at.desc()
+    ).limit(10).all()
     
-    # Verify link exists
-    link = db.query(MonetizationLink).filter(MonetizationLink.id == rule_data.link_id).first()
+    # Get revenue summary
+    revenue_summary = db.session.query(RevenueReport).order_by(
+        RevenueReport.report_date.desc()
+    ).limit(30).all()
     
-    if not link:
-        raise HTTPException(status_code=400, detail="Monetization link not found")
+    return render_template(
+        'monetization/index.html',
+        title="Monetization Dashboard",
+        platforms=platforms,
+        recent_links=recent_links,
+        revenue_summary=revenue_summary
+    )
+
+@monetization.route('/platforms')
+def list_platforms():
+    """List monetization platforms"""
+    platforms = db.session.query(MonetizationPlatform).all()
+    return render_template(
+        'monetization/platforms.html',
+        title="Monetization Platforms",
+        platforms=platforms
+    )
+
+@monetization.route('/links')
+def list_links():
+    """List monetization links"""
+    links = db.session.query(MonetizationLink).options(
+        joinedload(MonetizationLink.platform),
+        joinedload(MonetizationLink.video)
+    ).order_by(MonetizationLink.created_at.desc()).all()
     
-    # Check for duplicate rule if country code changed
-    if rule.country_code != rule_data.country_code:
-        existing = db.query(GeoTargeting).filter(
-            GeoTargeting.country_code == rule_data.country_code,
-            GeoTargeting.id != rule_id
+    return render_template(
+        'monetization/links.html',
+        title="Monetization Links",
+        links=links
+    )
+
+@monetization.route('/campaigns')
+def list_campaigns():
+    """List monetization campaigns"""
+    campaigns = db.session.query(MonetizationCampaign).options(
+        joinedload(MonetizationCampaign.platform)
+    ).order_by(MonetizationCampaign.created_at.desc()).all()
+    
+    return render_template(
+        'monetization/campaigns.html',
+        title="Monetization Campaigns",
+        campaigns=campaigns
+    )
+
+@monetization.route('/reports')
+def list_reports():
+    """List revenue reports"""
+    reports = db.session.query(RevenueReport).options(
+        joinedload(RevenueReport.platform),
+        joinedload(RevenueReport.campaign)
+    ).order_by(RevenueReport.report_date.desc()).all()
+    
+    return render_template(
+        'monetization/reports.html',
+        title="Revenue Reports",
+        reports=reports
+    )
+
+@monetization.route('/settings')
+def settings():
+    """Monetization settings"""
+    settings = db.session.query(MonetizationSetting).all()
+    return render_template(
+        'monetization/settings.html',
+        title="Monetization Settings",
+        settings=settings
+    )
+
+# API Routes
+
+@monetization.route('/api/tracking/<public_id>')
+def track_link(public_id):
+    """Track a link click"""
+    try:
+        # Find the link
+        link = db.session.query(MonetizationLink).filter_by(
+            public_id=public_id, 
+            is_active=True
+        ).first()
+        
+        if not link:
+            return jsonify({"error": "Link not found"}), 404
+        
+        # Create click record
+        click = LinkClick(
+            link_id=link.id,
+            session_id=request.args.get('sid'),
+            user_id=request.args.get('uid'),
+            ip_address=request.remote_addr,
+            user_agent=request.user_agent.string,
+            referer=request.referrer
+        )
+        
+        # Add device info
+        device_info = extract_device_info(request.user_agent.string)
+        click.device_type = device_info['device_type']
+        click.browser = device_info['browser']
+        click.os = device_info['os']
+        
+        # Add geo info if available
+        if 'X-Geo-Country' in request.headers:
+            click.country_code = request.headers.get('X-Geo-Country')
+            click.region = request.headers.get('X-Geo-Region', '')
+            click.city = request.headers.get('X-Geo-City', '')
+        
+        db.session.add(click)
+        db.session.commit()
+        
+        # Redirect to the actual URL
+        return redirect(link.url)
+        
+    except Exception as e:
+        logger.error(f"Error tracking link: {e}")
+        return jsonify({"error": "Unable to process tracking"}), 500
+
+@monetization.route('/api/links', methods=['POST'])
+def create_link():
+    """Create a new monetization link"""
+    try:
+        data = request.json
+        if not data:
+            return jsonify({"error": "No data provided"}), 400
+            
+        # Validate required fields
+        required_fields = ['video_id', 'platform_id', 'url']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({"error": f"Missing required field: {field}"}), 400
+                
+        # Generate tracking ID
+        tracking_id = generate_tracking_id(
+            data['video_id'], 
+            data['platform_id'],
+            data.get('user_id')
+        )
+        
+        # Build the complete URL with tracking
+        url = build_affiliate_url(
+            data['url'],
+            tracking_id,
+            data.get('affiliate_id', 'default'),
+            {
+                'utm_source': data.get('utm_source', 'vibestream'),
+                'utm_medium': data.get('utm_medium', 'affiliate'),
+                'utm_campaign': data.get('utm_campaign', 'video'),
+                'utm_content': data.get('utm_content', str(data['video_id']))
+            }
+        )
+        
+        # Create the link
+        link = MonetizationLink(
+            video_id=data['video_id'],
+            platform_id=data['platform_id'],
+            affiliate_id=data.get('affiliate_id'),
+            campaign_id=data.get('campaign_id'),
+            url=url,
+            short_url=data.get('short_url'),
+            utm_source=data.get('utm_source', 'vibestream'),
+            utm_medium=data.get('utm_medium', 'affiliate'),
+            utm_campaign=data.get('utm_campaign', 'video'),
+            utm_content=data.get('utm_content', str(data['video_id'])),
+            is_active=True
+        )
+        
+        db.session.add(link)
+        db.session.commit()
+        
+        return jsonify({
+            "id": link.id,
+            "public_id": str(link.public_id),
+            "url": link.url,
+            "short_url": link.short_url,
+            "tracking_url": url_for('monetization.track_link', public_id=link.public_id, _external=True)
+        }), 201
+        
+    except Exception as e:
+        logger.error(f"Error creating monetization link: {e}")
+        return jsonify({"error": "Unable to create link"}), 500
+
+@monetization.route('/api/campaigns', methods=['POST'])
+def create_campaign():
+    """Create a new monetization campaign"""
+    try:
+        data = request.json
+        if not data:
+            return jsonify({"error": "No data provided"}), 400
+            
+        # Validate required fields
+        required_fields = ['name', 'platform_id']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({"error": f"Missing required field: {field}"}), 400
+                
+        # Create the campaign
+        campaign = MonetizationCampaign(
+            name=data['name'],
+            platform_id=data['platform_id'],
+            description=data.get('description', ''),
+            start_date=data.get('start_date'),
+            end_date=data.get('end_date'),
+            budget=data.get('budget'),
+            target_cpc=data.get('target_cpc'),
+            target_cpa=data.get('target_cpa'),
+            is_active=data.get('is_active', True),
+            settings=data.get('settings', {})
+        )
+        
+        db.session.add(campaign)
+        db.session.commit()
+        
+        # Add geo targets if provided
+        if 'geo_targets' in data and isinstance(data['geo_targets'], list):
+            for geo_data in data['geo_targets']:
+                geo_target = GeoTarget(
+                    campaign_id=campaign.id,
+                    country_code=geo_data.get('country_code', ''),
+                    region=geo_data.get('region', ''),
+                    city=geo_data.get('city', ''),
+                    postal_code=geo_data.get('postal_code', ''),
+                    priority=geo_data.get('priority', 0)
+                )
+                db.session.add(geo_target)
+            db.session.commit()
+        
+        return jsonify({
+            "id": campaign.id,
+            "name": campaign.name
+        }), 201
+        
+    except Exception as e:
+        logger.error(f"Error creating monetization campaign: {e}")
+        return jsonify({"error": "Unable to create campaign"}), 500
+
+@monetization.route('/api/conversions', methods=['POST'])
+def record_conversion():
+    """Record a conversion"""
+    try:
+        data = request.json
+        if not data:
+            return jsonify({"error": "No data provided"}), 400
+            
+        # Validate required fields
+        required_fields = ['link_id', 'transaction_id', 'amount']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({"error": f"Missing required field: {field}"}), 400
+                
+        # Check if conversion already exists
+        existing = db.session.query(Conversion).filter_by(
+            transaction_id=data['transaction_id']
         ).first()
         
         if existing:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Geo targeting rule already exists for country code {rule_data.country_code}"
-            )
-    
-    # Update fields
-    rule.country_code = rule_data.country_code
-    rule.link_id = rule_data.link_id
-    rule.priority = rule_data.priority
-    rule.is_active = rule_data.is_active
-    
-    db.commit()
-    db.refresh(rule)
-    
-    # Load the associated link
-    rule.link = link
-    
-    return rule
-
-@router.delete("/geo-targeting/{rule_id}")
-async def delete_geo_targeting_rule(
-    rule_id: int,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Delete geo targeting rule"""
-    rule = db.query(GeoTargeting).filter(GeoTargeting.id == rule_id).first()
-    
-    if not rule:
-        raise HTTPException(status_code=404, detail="Geo targeting rule not found")
-    
-    db.delete(rule)
-    db.commit()
-    
-    return {"message": "Geo targeting rule deleted"}
-
-# Video monetization
-@router.get("/videos/{video_id}", response_model=VideoMonetizationResponse)
-async def get_video_monetization(
-    video_id: int,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Get video monetization settings"""
-    # Verify video exists
-    video = db.query(Video).filter(Video.id == video_id).first()
-    
-    if not video:
-        raise HTTPException(status_code=404, detail="Video not found")
-    
-    # Get monetization settings
-    monetization = db.query(VideoMonetization).filter(VideoMonetization.video_id == video_id).first()
-    
-    if not monetization:
-        raise HTTPException(status_code=404, detail="Video monetization settings not found")
-    
-    # Load links
-    if monetization.primary_link_id:
-        monetization.primary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization.primary_link_id
-        ).first()
-    
-    if monetization.secondary_link_id:
-        monetization.secondary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization.secondary_link_id
-        ).first()
-    
-    return monetization
-
-@router.post("/videos/{video_id}", response_model=VideoMonetizationResponse)
-async def create_video_monetization(
-    video_id: int,
-    monetization_data: VideoMonetizationCreate,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Create video monetization settings"""
-    # Verify video exists
-    video = db.query(Video).filter(Video.id == video_id).first()
-    
-    if not video:
-        raise HTTPException(status_code=404, detail="Video not found")
-    
-    # Check if settings already exist
-    existing = db.query(VideoMonetization).filter(VideoMonetization.video_id == video_id).first()
-    
-    if existing:
-        raise HTTPException(
-            status_code=400,
-            detail="Video monetization settings already exist. Use PUT to update."
+            return jsonify({
+                "error": "Conversion already recorded", 
+                "id": existing.id
+            }), 409
+                
+        # Create the conversion
+        conversion = Conversion(
+            link_id=data['link_id'],
+            transaction_id=data['transaction_id'],
+            user_id=data.get('user_id'),
+            session_id=data.get('session_id'),
+            amount=data['amount'],
+            commission=data.get('commission'),
+            currency=data.get('currency', 'USD'),
+            status=data.get('status', 'pending'),
+            event_metadata=data.get('metadata', {}),
+            timestamp=data.get('timestamp', datetime.utcnow())
         )
-    
-    # Verify links exist if provided
-    if monetization_data.primary_link_id:
-        primary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization_data.primary_link_id
-        ).first()
         
-        if not primary_link:
-            raise HTTPException(status_code=400, detail="Primary monetization link not found")
-    
-    if monetization_data.secondary_link_id:
-        secondary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization_data.secondary_link_id
-        ).first()
+        db.session.add(conversion)
+        db.session.commit()
         
-        if not secondary_link:
-            raise HTTPException(status_code=400, detail="Secondary monetization link not found")
-    
-    # Create monetization settings
-    new_monetization = VideoMonetization(
-        video_id=video_id,
-        monetization_type=monetization_data.monetization_type,
-        ad_frequency=monetization_data.ad_frequency,
-        primary_link_id=monetization_data.primary_link_id,
-        secondary_link_id=monetization_data.secondary_link_id,
-        is_active=monetization_data.is_active
-    )
-    
-    db.add(new_monetization)
-    db.commit()
-    db.refresh(new_monetization)
-    
-    # Load links
-    if new_monetization.primary_link_id:
-        new_monetization.primary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == new_monetization.primary_link_id
-        ).first()
-    
-    if new_monetization.secondary_link_id:
-        new_monetization.secondary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == new_monetization.secondary_link_id
-        ).first()
-    
-    return new_monetization
+        return jsonify({
+            "id": conversion.id,
+            "transaction_id": conversion.transaction_id,
+            "status": conversion.status
+        }), 201
+        
+    except Exception as e:
+        logger.error(f"Error recording conversion: {e}")
+        return jsonify({"error": "Unable to record conversion"}), 500
 
-@router.put("/videos/{video_id}", response_model=VideoMonetizationResponse)
-async def update_video_monetization(
-    video_id: int,
-    monetization_data: VideoMonetizationBase,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Update video monetization settings"""
-    # Verify video exists
-    video = db.query(Video).filter(Video.id == video_id).first()
-    
-    if not video:
-        raise HTTPException(status_code=404, detail="Video not found")
-    
-    # Get monetization settings
-    monetization = db.query(VideoMonetization).filter(VideoMonetization.video_id == video_id).first()
-    
-    if not monetization:
-        # Create new settings if not exist
-        return await create_video_monetization(video_id, monetization_data, admin, db)
-    
-    # Verify links exist if provided
-    if monetization_data.primary_link_id:
-        primary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization_data.primary_link_id
-        ).first()
+@monetization.route('/api/revenue', methods=['GET'])
+def get_revenue_metrics():
+    """Get revenue metrics"""
+    try:
+        # Get date range
+        start_date = request.args.get('start_date')
+        end_date = request.args.get('end_date')
+        platform_id = request.args.get('platform_id')
+        campaign_id = request.args.get('campaign_id')
         
-        if not primary_link:
-            raise HTTPException(status_code=400, detail="Primary monetization link not found")
-    
-    if monetization_data.secondary_link_id:
-        secondary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization_data.secondary_link_id
-        ).first()
+        # Build query
+        query = db.session.query(RevenueReport)
         
-        if not secondary_link:
-            raise HTTPException(status_code=400, detail="Secondary monetization link not found")
-    
-    # Update fields
-    monetization.monetization_type = monetization_data.monetization_type
-    monetization.ad_frequency = monetization_data.ad_frequency
-    monetization.primary_link_id = monetization_data.primary_link_id
-    monetization.secondary_link_id = monetization_data.secondary_link_id
-    monetization.is_active = monetization_data.is_active
-    
-    db.commit()
-    db.refresh(monetization)
-    
-    # Load links
-    if monetization.primary_link_id:
-        monetization.primary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization.primary_link_id
-        ).first()
-    
-    if monetization.secondary_link_id:
-        monetization.secondary_link = db.query(MonetizationLink).filter(
-            MonetizationLink.id == monetization.secondary_link_id
-        ).first()
-    
-    return monetization
-
-@router.delete("/videos/{video_id}")
-async def delete_video_monetization(
-    video_id: int,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """Delete video monetization settings"""
-    # Verify video exists
-    video = db.query(Video).filter(Video.id == video_id).first()
-    
-    if not video:
-        raise HTTPException(status_code=404, detail="Video not found")
-    
-    # Get monetization settings
-    monetization = db.query(VideoMonetization).filter(VideoMonetization.video_id == video_id).first()
-    
-    if not monetization:
-        raise HTTPException(status_code=404, detail="Video monetization settings not found")
-    
-    db.delete(monetization)
-    db.commit()
-    
-    return {"message": "Video monetization settings deleted"}
+        # Apply filters
+        if start_date:
+            query = query.filter(RevenueReport.report_date >= start_date)
+        if end_date:
+            query = query.filter(RevenueReport.report_date <= end_date)
+        if platform_id:
+            query = query.filter(RevenueReport.platform_id == platform_id)
+        if campaign_id:
+            query = query.filter(RevenueReport.campaign_id == campaign_id)
+            
+        # Get reports
+        reports = query.order_by(RevenueReport.report_date).all()
+        
+        # Format response
+        result = {
+            "reports": [],
+            "totals": {
+                "impressions": 0,
+                "clicks": 0,
+                "conversions": 0,
+                "revenue": 0,
+                "costs": 0,
+                "profit": 0
+            }
+        }
+        
+        for report in reports:
+            result["reports"].append({
+                "id": report.id,
+                "report_date": report.report_date.isoformat(),
+                "platform_id": report.platform_id,
+                "campaign_id": report.campaign_id,
+                "impressions": report.impressions,
+                "clicks": report.clicks,
+                "conversions": report.conversions,
+                "revenue": report.revenue,
+                "costs": report.costs,
+                "profit": report.profit,
+                "ctr": report.ctr,
+                "cvr": report.cvr,
+                "epc": report.epc
+            })
+            
+            # Update totals
+            result["totals"]["impressions"] += report.impressions
+            result["totals"]["clicks"] += report.clicks
+            result["totals"]["conversions"] += report.conversions
+            result["totals"]["revenue"] += report.revenue
+            result["totals"]["costs"] += report.costs
+            result["totals"]["profit"] += report.profit
+        
+        # Calculate overall metrics
+        metrics = calculate_revenue_metrics(
+            result["totals"]["impressions"],
+            result["totals"]["clicks"],
+            result["totals"]["conversions"],
+            result["totals"]["revenue"]
+        )
+        
+        result["totals"].update(metrics)
+        
+        return jsonify(result)
+        
+    except Exception as e:
+        logger.error(f"Error getting revenue metrics: {e}")
+        return jsonify({"error": "Unable to get revenue metrics"}), 500

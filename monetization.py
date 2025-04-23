@@ -1,293 +1,507 @@
 """
-VibeStream - Monetization Routes and Functions
+VibeStream - Monetization Core Functionality
+This module handles the core functionality for monetization features.
 """
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
-from flask_login import login_required, current_user
-from models import db, Video, MonetizationLink, VideoMonetization, Conversion, GeoTargeting
-from utils import get_client_ip, get_country_from_ip
-from functools import wraps
-from datetime import datetime
+import os
+import json
+import logging
+import requests
+from urllib.parse import urlencode
+from datetime import datetime, timedelta
 
-# Custom admin decorator to avoid circular imports
-def require_admin():
-    """Check if current user is admin"""
-    def decorator(f):
-        @wraps(f)
-        def decorated_function(*args, **kwargs):
-            if not current_user.is_authenticated or not current_user.is_admin:
-                abort(403)
-            return f(*args, **kwargs)
-        return decorated_function
-    return decorator
+# Configure logging
+logger = logging.getLogger(__name__)
 
-# Create blueprint
-monetization_bp = Blueprint('monetization', __name__, url_prefix='/monetization')
+# Default affiliate networks and platforms
+DEFAULT_PLATFORMS = [
+    {
+        "name": "AdSense",
+        "platform_id": "adsense",
+        "description": "Google AdSense for video monetization",
+        "website": "https://www.google.com/adsense/",
+        "api_key_name": "ADSENSE_API_KEY"
+    },
+    {
+        "name": "Amazon Associates",
+        "platform_id": "amazon",
+        "description": "Amazon's affiliate program",
+        "website": "https://affiliate-program.amazon.com/",
+        "api_key_name": "AMAZON_ASSOCIATES_KEY"
+    },
+    {
+        "name": "AdMob",
+        "platform_id": "admob",
+        "description": "Google AdMob for mobile ad monetization",
+        "website": "https://admob.google.com/",
+        "api_key_name": "ADMOB_API_KEY"
+    },
+    {
+        "name": "Streamtape",
+        "platform_id": "streamtape",
+        "description": "Streamtape video hosting with monetization",
+        "website": "https://streamtape.com/",
+        "api_key_name": "STREAMTAPE_KEY"
+    }
+]
 
-@monetization_bp.route('/redirect/<tracking_id>')
-def redirect_link(tracking_id):
-    """Process monetized link redirect with conversion tracking"""
-    # Get parameters from query string
-    video_id = request.args.get('vid', type=int)
-    link_id = request.args.get('lid', type=int)
-    campaign = request.args.get('camp')
+# Default monetization settings
+DEFAULT_SETTINGS = [
+    {
+        "key": "default_platform",
+        "value": "amazon",
+        "description": "Default monetization platform",
+        "is_public": True
+    },
+    {
+        "key": "enable_geo_targeting",
+        "value": "true",
+        "description": "Enable geographic targeting for monetization",
+        "is_public": True
+    },
+    {
+        "key": "min_video_duration",
+        "value": "60",
+        "description": "Minimum video duration in seconds for monetization",
+        "is_public": True
+    },
+    {
+        "key": "affiliate_disclosure",
+        "value": "This page contains affiliate links. We may earn a commission if you make a purchase.",
+        "description": "Affiliate disclosure text",
+        "is_public": True
+    }
+]
+
+def init_default_platforms(db_session, platform_model):
+    """
+    Initialize default monetization platforms in the database.
     
-    # If link_id is not provided, try to determine from country
-    if not link_id:
-        ip_address = get_client_ip()
-        country_code = get_country_from_ip(ip_address)
-        geo_link = GeoTargeting.get_link_for_country(country_code)
+    Args:
+        db_session: Database session
+        platform_model: MonetizationPlatform model class
+    """
+    try:
+        # Check if platforms already exist
+        existing_count = db_session.query(platform_model).count()
+        if existing_count > 0:
+            logger.info(f"Skipping default platforms init - {existing_count} platforms already exist")
+            return
+            
+        # Create default platforms
+        for platform_data in DEFAULT_PLATFORMS:
+            platform = platform_model(
+                name=platform_data["name"],
+                platform_id=platform_data["platform_id"],
+                description=platform_data["description"],
+                website=platform_data["website"],
+                api_key_name=platform_data["api_key_name"],
+                is_active=True
+            )
+            db_session.add(platform)
+            
+        db_session.commit()
+        logger.info(f"Initialized {len(DEFAULT_PLATFORMS)} default monetization platforms")
         
-        if geo_link:
-            link_id = geo_link.id
-    
-    # Find the link (either by ID or first active link)
-    link = None
-    if link_id:
-        link = MonetizationLink.query.filter_by(id=link_id, is_active=True).first()
-    
-    if not link:
-        # Fallback to first active link
-        link = MonetizationLink.query.filter_by(is_active=True).first()
-    
-    if not link:
-        # No active links found
-        abort(404)
-    
-    # Record conversion
-    conversion = Conversion(
-        tracking_id=tracking_id,
-        video_id=video_id,
-        link_id=link.id,
-        ip_address=get_client_ip(),
-        user_agent=request.user_agent.string if request.user_agent else None,
-        referrer=request.referrer,
-        country_code=get_country_from_ip(get_client_ip()),
-        campaign=campaign,
-        event_type='click'
-    )
-    db.session.add(conversion)
-    db.session.commit()
-    
-    # Generate the redirect URL
-    redirect_url = link.get_redirect_url(
-        source_video_id=video_id,
-        campaign=campaign
-    )
-    
-    return redirect(redirect_url)
+    except Exception as e:
+        db_session.rollback()
+        logger.error(f"Error initializing default platforms: {e}")
 
-@monetization_bp.route('/callback/<tracking_id>')
-def conversion_callback(tracking_id):
-    """Process conversion callback from affiliates"""
-    # Find the conversion record
-    conversion = Conversion.query.filter_by(tracking_id=tracking_id).first()
+def init_default_settings(db_session, setting_model):
+    """
+    Initialize default monetization settings in the database.
     
-    if conversion:
-        # Update to conversion event
-        conversion.event_type = 'conversion'
-        db.session.commit()
+    Args:
+        db_session: Database session
+        setting_model: MonetizationSetting model class
+    """
+    try:
+        # Check if settings already exist
+        existing_count = db_session.query(setting_model).count()
+        if existing_count > 0:
+            logger.info(f"Skipping default settings init - {existing_count} settings already exist")
+            return
+            
+        # Create default settings
+        for setting_data in DEFAULT_SETTINGS:
+            setting = setting_model(
+                key=setting_data["key"],
+                value=setting_data["value"],
+                description=setting_data["description"],
+                is_public=setting_data["is_public"]
+            )
+            db_session.add(setting)
+            
+        db_session.commit()
+        logger.info(f"Initialized {len(DEFAULT_SETTINGS)} default monetization settings")
         
-        return jsonify({'success': True})
-    
-    return jsonify({'success': False, 'error': 'Tracking ID not found'}), 404
+    except Exception as e:
+        db_session.rollback()
+        logger.error(f"Error initializing default settings: {e}")
 
-# Admin routes
-@monetization_bp.route('/admin')
-@login_required
-@require_admin()
-def admin_monetization():
-    """Admin monetization dashboard"""
-    # Get active monetization links
-    links = MonetizationLink.query.filter_by(is_active=True).all()
+def get_setting(db_session, setting_model, key, default=None):
+    """
+    Get a monetization setting value.
     
-    # Get conversion stats
-    total_clicks = Conversion.query.filter_by(event_type='click').count()
-    total_conversions = Conversion.query.filter_by(event_type='conversion').count()
-    
-    conversion_rate = 0
-    if total_clicks > 0:
-        conversion_rate = (total_conversions / total_clicks) * 100
-    
-    # Get geo targeting rules
-    geo_rules = (
-        db.session.query(GeoTargeting, MonetizationLink)
-        .join(MonetizationLink, GeoTargeting.link_id == MonetizationLink.id)
-        .filter(GeoTargeting.is_active == True)
-        .order_by(GeoTargeting.priority.desc())
-        .all()
-    )
-    
-    return render_template(
-        'admin/monetization.html',
-        links=links,
-        total_clicks=total_clicks,
-        total_conversions=total_conversions,
-        conversion_rate=conversion_rate,
-        geo_rules=geo_rules,
-        title="Monetization Dashboard - Admin - VibeStream"
-    )
+    Args:
+        db_session: Database session
+        setting_model: MonetizationSetting model class
+        key: Setting key
+        default: Default value if setting not found
+        
+    Returns:
+        The setting value or default
+    """
+    try:
+        setting = db_session.query(setting_model).filter_by(key=key).first()
+        if setting:
+            return setting.value
+        return default
+    except Exception as e:
+        logger.error(f"Error getting setting {key}: {e}")
+        return default
 
-@monetization_bp.route('/admin/links')
-@login_required
-@require_admin()
-def get_monetization_links():
-    """Get all monetization links"""
-    links = MonetizationLink.query.all()
-    return render_template(
-        'admin/monetization_links.html',
-        links=links,
-        title="Monetization Links - Admin - VibeStream"
-    )
-
-@monetization_bp.route('/admin/links/create', methods=['GET', 'POST'])
-@login_required
-@require_admin()
-def create_monetization_link():
-    """Create a new monetization link"""
-    form = MonetizationLinkForm()
+def create_amazon_affiliate_link(asin, tag, campaign=None):
+    """
+    Create an Amazon affiliate link.
     
-    if form.validate_on_submit():
-        link = MonetizationLink(
-            name=form.name.data,
-            base_url=form.base_url.data,
-            affiliate_id=form.affiliate_id.data,
-            is_active=form.is_active.data
+    Args:
+        asin: Amazon Standard Identification Number
+        tag: Affiliate tag
+        campaign: Optional campaign name
+        
+    Returns:
+        The affiliate link URL
+    """
+    base_url = "https://www.amazon.com/dp/"
+    
+    params = {
+        "tag": tag,
+    }
+    
+    if campaign:
+        params["camp"] = campaign
+        
+    query_string = urlencode(params)
+    return f"{base_url}{asin}?{query_string}"
+
+def create_streamtape_monetized_link(video_id, api_key=None, api_login=None):
+    """
+    Create a Streamtape monetized link.
+    
+    Args:
+        video_id: Streamtape video ID
+        api_key: Streamtape API key (optional, falls back to env var)
+        api_login: Streamtape API login (optional, falls back to env var)
+        
+    Returns:
+        dict: Response with monetized link info or error
+    """
+    # Get API credentials
+    api_key = api_key or os.environ.get("STREAMTAPE_KEY")
+    api_login = api_login or os.environ.get("STREAMTAPE_LOGIN")
+    
+    if not api_key or not api_login:
+        return {"error": "API credentials not available"}
+    
+    try:
+        # Call Streamtape API
+        url = "https://api.streamtape.com/file/dlticket"
+        params = {
+            "file": video_id,
+            "login": api_login,
+            "key": api_key
+        }
+        
+        response = requests.get(url, params=params)
+        if not response.ok:
+            return {"error": f"API request failed: {response.status_code}"}
+            
+        data = response.json()
+        if data.get("status") != 200:
+            return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
+            
+        # Get the ticket and wait time
+        ticket = data.get("result", {}).get("ticket")
+        wait = data.get("result", {}).get("wait_time", 0)
+        
+        if not ticket:
+            return {"error": "No download ticket received"}
+            
+        # Wait if necessary (in production, this should be done asynchronously)
+        if wait > 0:
+            logger.info(f"Waiting {wait} seconds for ticket to be valid")
+            # In real implementation, this would be handled by a task queue
+            
+        # Get the actual download link
+        url = "https://api.streamtape.com/file/dl"
+        params = {
+            "file": video_id,
+            "ticket": ticket,
+            "login": api_login,
+            "key": api_key
+        }
+        
+        response = requests.get(url, params=params)
+        if not response.ok:
+            return {"error": f"Download link request failed: {response.status_code}"}
+            
+        data = response.json()
+        if data.get("status") != 200:
+            return {"error": f"Download link error: {data.get('msg', 'Unknown error')}"}
+            
+        # Return the monetized link
+        return {
+            "success": True,
+            "link": data.get("result", {}).get("url"),
+            "video_id": video_id
+        }
+        
+    except Exception as e:
+        logger.error(f"Error creating Streamtape monetized link: {e}")
+        return {"error": str(e)}
+
+def generate_revenue_report(db_session, platform_id=None, start_date=None, end_date=None):
+    """
+    Generate a revenue report for a platform and date range.
+    
+    Args:
+        db_session: Database session
+        platform_id: Optional platform ID to filter by
+        start_date: Optional start date
+        end_date: Optional end date
+        
+    Returns:
+        dict: Revenue report data
+    """
+    try:
+        # Import models here to avoid circular imports
+        from models.monetization_tracking import LinkClick, Conversion, MonetizationLink
+        
+        # Set default date range if not provided
+        if not end_date:
+            end_date = datetime.utcnow()
+        if not start_date:
+            start_date = end_date - timedelta(days=30)
+            
+        # Build query for clicks
+        clicks_query = db_session.query(LinkClick)
+        clicks_query = clicks_query.join(MonetizationLink)
+        clicks_query = clicks_query.filter(LinkClick.timestamp.between(start_date, end_date))
+        
+        if platform_id:
+            clicks_query = clicks_query.filter(MonetizationLink.platform_id == platform_id)
+            
+        # Build query for conversions
+        conversions_query = db_session.query(Conversion)
+        conversions_query = conversions_query.join(MonetizationLink)
+        conversions_query = conversions_query.filter(Conversion.timestamp.between(start_date, end_date))
+        
+        if platform_id:
+            conversions_query = conversions_query.filter(MonetizationLink.platform_id == platform_id)
+            
+        # Get totals
+        total_clicks = clicks_query.count()
+        total_conversions = conversions_query.count()
+        
+        # Get revenue
+        revenue_result = conversions_query.with_entities(
+            Conversion.currency, 
+            db_session.func.sum(Conversion.amount).label('total_amount'),
+            db_session.func.sum(Conversion.commission).label('total_commission')
+        ).group_by(Conversion.currency).all()
+        
+        # Format revenue by currency
+        revenue_by_currency = {}
+        for currency, amount, commission in revenue_result:
+            revenue_by_currency[currency] = {
+                'amount': float(amount) if amount else 0,
+                'commission': float(commission) if commission else 0
+            }
+            
+        # Calculate metrics
+        cvr = (total_conversions / total_clicks * 100) if total_clicks > 0 else 0
+        
+        # Get commission in default currency (USD)
+        total_commission = sum(
+            data['commission'] 
+            for currency, data in revenue_by_currency.items() 
+            if currency == 'USD'
         )
         
-        link.set_tracking_params(form.get_tracking_params())
+        # Calculate EPC (Earnings Per Click)
+        epc = total_commission / total_clicks if total_clicks > 0 else 0
         
-        db.session.add(link)
-        db.session.commit()
+        return {
+            'start_date': start_date.isoformat(),
+            'end_date': end_date.isoformat(),
+            'platform_id': platform_id,
+            'total_clicks': total_clicks,
+            'total_conversions': total_conversions,
+            'conversion_rate': cvr,
+            'earnings_per_click': epc,
+            'revenue': revenue_by_currency
+        }
         
-        flash('Monetization link created successfully.', 'success')
-        return redirect(url_for('monetization.get_monetization_links'))
+    except Exception as e:
+        logger.error(f"Error generating revenue report: {e}")
+        return {"error": str(e)}
+
+def process_conversions_webhook(data, db_session):
+    """
+    Process webhooks from affiliate platforms for conversions.
     
-    return render_template(
-        'admin/monetization_link_form.html',
-        form=form,
-        title="Create Monetization Link - Admin - VibeStream"
+    Args:
+        data: Webhook payload data
+        db_session: Database session
+        
+    Returns:
+        dict: Result of processing
+    """
+    try:
+        # Import models here to avoid circular imports
+        from models.monetization_tracking import MonetizationLink, Conversion
+        
+        platform = data.get('platform')
+        if not platform:
+            return {"error": "Missing platform information"}
+            
+        # Process based on platform type
+        if platform == 'amazon':
+            return _process_amazon_conversion(data, db_session)
+        elif platform == 'streamtape':
+            return _process_streamtape_conversion(data, db_session)
+        else:
+            return {"error": f"Unsupported platform: {platform}"}
+            
+    except Exception as e:
+        logger.error(f"Error processing conversion webhook: {e}")
+        return {"error": str(e)}
+
+def _process_amazon_conversion(data, db_session):
+    """
+    Process Amazon Associates conversion webhook.
+    
+    Args:
+        data: Webhook payload data
+        db_session: Database session
+        
+    Returns:
+        dict: Result of processing
+    """
+    from models.monetization_tracking import MonetizationLink, Conversion
+    
+    # Extract data
+    tracking_id = data.get('tracking_id')
+    transaction_id = data.get('transaction_id')
+    tag = data.get('tag')
+    amount = data.get('amount')
+    commission = data.get('commission')
+    currency = data.get('currency', 'USD')
+    
+    if not all([tracking_id, transaction_id, amount]):
+        return {"error": "Missing required conversion data"}
+        
+    # Find the link by tracking ID
+    link = db_session.query(MonetizationLink).filter(
+        MonetizationLink.url.like(f'%tracking_id={tracking_id}%')
+    ).first()
+    
+    if not link:
+        return {"error": f"No link found with tracking ID: {tracking_id}"}
+        
+    # Check if conversion already exists
+    existing = db_session.query(Conversion).filter_by(
+        transaction_id=transaction_id
+    ).first()
+    
+    if existing:
+        return {"message": "Conversion already recorded", "id": existing.id}
+        
+    # Create new conversion
+    conversion = Conversion(
+        link_id=link.id,
+        transaction_id=transaction_id,
+        amount=float(amount),
+        commission=float(commission) if commission else None,
+        currency=currency,
+        status='pending',
+        event_metadata={
+            'platform': 'amazon',
+            'tag': tag,
+            'raw_data': data
+        },
+        timestamp=datetime.utcnow()
     )
-
-@monetization_bp.route('/admin/links/<int:link_id>')
-@login_required
-@require_admin()
-def get_monetization_link(link_id):
-    """Get a specific monetization link"""
-    link = MonetizationLink.query.get_or_404(link_id)
-    return render_template(
-        'admin/monetization_link_detail.html',
-        link=link,
-        title=f"Monetization Link: {link.name} - Admin - VibeStream"
-    )
-
-@monetization_bp.route('/admin/links/<int:link_id>/edit', methods=['GET', 'POST'])
-@login_required
-@require_admin()
-def update_monetization_link(link_id):
-    """Update an existing monetization link"""
-    link = MonetizationLink.query.get_or_404(link_id)
-    form = MonetizationLinkForm(obj=link)
     
-    if form.validate_on_submit():
-        link.name = form.name.data
-        link.base_url = form.base_url.data
-        link.affiliate_id = form.affiliate_id.data
-        link.is_active = form.is_active.data
+    db_session.add(conversion)
+    db_session.commit()
+    
+    return {
+        "success": True,
+        "id": conversion.id,
+        "message": "Conversion recorded successfully"
+    }
+
+def _process_streamtape_conversion(data, db_session):
+    """
+    Process Streamtape conversion webhook.
+    
+    Args:
+        data: Webhook payload data
+        db_session: Database session
         
-        link.set_tracking_params(form.get_tracking_params())
+    Returns:
+        dict: Result of processing
+    """
+    from models.monetization_tracking import MonetizationLink, Conversion
+    
+    # Extract data
+    video_id = data.get('file_id')
+    transaction_id = data.get('transaction_id')
+    amount = data.get('amount')
+    currency = data.get('currency', 'USD')
+    
+    if not all([video_id, transaction_id, amount]):
+        return {"error": "Missing required conversion data"}
         
-        db.session.commit()
+    # Find the link by video ID
+    link = db_session.query(MonetizationLink).filter(
+        MonetizationLink.url.like(f'%{video_id}%')
+    ).first()
+    
+    if not link:
+        return {"error": f"No link found with video ID: {video_id}"}
         
-        flash('Monetization link updated successfully.', 'success')
-        return redirect(url_for('monetization.get_monetization_links'))
+    # Check if conversion already exists
+    existing = db_session.query(Conversion).filter_by(
+        transaction_id=transaction_id
+    ).first()
     
-    return render_template(
-        'admin/monetization_link_form.html',
-        form=form,
-        link=link,
-        title=f"Edit Monetization Link: {link.name} - Admin - VibeStream"
+    if existing:
+        return {"message": "Conversion already recorded", "id": existing.id}
+        
+    # Create new conversion
+    conversion = Conversion(
+        link_id=link.id,
+        transaction_id=transaction_id,
+        amount=float(amount),
+        # Streamtape gives 15% commission by default
+        commission=float(amount) * 0.15,
+        currency=currency,
+        status='approved',  # Streamtape conversions are pre-approved
+        event_metadata={
+            'platform': 'streamtape',
+            'video_id': video_id,
+            'raw_data': data
+        },
+        timestamp=datetime.utcnow()
     )
-
-@monetization_bp.route('/admin/links/<int:link_id>/delete', methods=['POST'])
-@login_required
-@require_admin()
-def delete_monetization_link(link_id):
-    """Delete a monetization link"""
-    link = MonetizationLink.query.get_or_404(link_id)
     
-    # Check if link is in use
-    video_monetizations = VideoMonetization.query.filter(
-        (VideoMonetization.primary_link_id == link_id) | 
-        (VideoMonetization.secondary_link_id == link_id)
-    ).count()
+    db_session.add(conversion)
+    db_session.commit()
     
-    geo_rules = GeoTargeting.query.filter_by(link_id=link_id).count()
-    
-    if video_monetizations > 0 or geo_rules > 0:
-        flash('Cannot delete link because it is in use.', 'danger')
-        return redirect(url_for('monetization.get_monetization_links'))
-    
-    db.session.delete(link)
-    db.session.commit()
-    
-    flash('Monetization link deleted successfully.', 'success')
-    return redirect(url_for('monetization.get_monetization_links'))
-
-@monetization_bp.route('/admin/video/<int:video_id>')
-@login_required
-@require_admin()
-def get_video_monetization(video_id):
-    """Get monetization settings for a video"""
-    video = Video.query.get_or_404(video_id)
-    monetization = VideoMonetization.query.filter_by(video_id=video_id).first()
-    
-    # Get all links for dropdowns
-    links = MonetizationLink.query.filter_by(is_active=True).all()
-    
-    return render_template(
-        'admin/video_monetization.html',
-        video=video,
-        monetization=monetization,
-        links=links,
-        title=f"Monetization for Video: {video.title} - Admin - VibeStream"
-    )
-
-@monetization_bp.route('/admin/video/<int:video_id>/set', methods=['POST'])
-@login_required
-@require_admin()
-def set_video_monetization(video_id):
-    """Set monetization settings for a video"""
-    video = Video.query.get_or_404(video_id)
-    
-    # Get settings from form
-    monetization_type = request.form.get('monetization_type', 'default')
-    ad_frequency = request.form.get('ad_frequency', 30, type=int)
-    primary_link_id = request.form.get('primary_link_id', type=int)
-    secondary_link_id = request.form.get('secondary_link_id', type=int)
-    is_active = request.form.get('is_active') == 'on'
-    
-    # Find existing monetization or create new
-    monetization = VideoMonetization.query.filter_by(video_id=video_id).first()
-    
-    if not monetization:
-        monetization = VideoMonetization(video_id=video_id)
-        db.session.add(monetization)
-    
-    # Update settings
-    monetization.monetization_type = monetization_type
-    monetization.ad_frequency = ad_frequency
-    monetization.primary_link_id = primary_link_id
-    monetization.secondary_link_id = secondary_link_id
-    monetization.is_active = is_active
-    
-    db.session.commit()
-    
-    flash('Video monetization settings updated successfully.', 'success')
-    return redirect(url_for('monetization.get_video_monetization', video_id=video_id))
-
-# Form class (imported from admin module)
-class MonetizationLinkForm:
-    """Monetization link form stub"""
-    def get_tracking_params(self):
-        """Stub for getting tracking parameters from form"""
-        return {}
+    return {
+        "success": True,
+        "id": conversion.id,
+        "message": "Conversion recorded successfully"
+    }
