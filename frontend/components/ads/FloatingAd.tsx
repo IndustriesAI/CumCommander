@@ -1,126 +1,96 @@
 import { useState, useEffect } from 'react';
-import { FiX } from 'react-icons/fi';
+import { motion, AnimatePresence } from 'framer-motion';
+import { BiX } from 'react-icons/bi';
 
-const FloatingAd = () => {
-  const [isVisible, setIsVisible] = useState(false);
-  const [position, setPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'>('bottom-right');
-  const [adContent, setAdContent] = useState<React.ReactNode | null>(null);
-  
+interface FloatingAdProps {
+  onClose: () => void;
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  timeout?: number; // Auto-close timeout in ms
+}
+
+const FloatingAd: React.FC<FloatingAdProps> = ({
+  onClose,
+  position = 'bottom-right',
+  timeout = 0 // 0 means no auto-close
+}) => {
+  const [visible, setVisible] = useState(true);
+
+  // Auto-close after timeout if set
   useEffect(() => {
-    // Randomly decide if we should show an ad (70% chance)
-    const shouldShowAd = Math.random() < 0.7;
-    
-    if (shouldShowAd) {
-      // Random delay before showing ad (2-5 seconds)
-      const delay = 2000 + Math.random() * 3000;
-      
-      // Set random position
-      const positions: Array<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'> = [
-        'bottom-right',
-        'bottom-left',
-        'top-right',
-        'top-left'
-      ];
-      setPosition(positions[Math.floor(Math.random() * positions.length)]);
-      
-      // Set random ad content
-      setAdContent(getRandomAdContent());
-      
-      // Show ad after delay
+    if (timeout > 0) {
       const timer = setTimeout(() => {
-        setIsVisible(true);
-      }, delay);
+        setVisible(false);
+        setTimeout(onClose, 300); // Allow animation to complete
+      }, timeout);
       
       return () => clearTimeout(timer);
     }
-  }, []);
-  
-  // Close the ad
+  }, [timeout, onClose]);
+
   const handleClose = () => {
-    setIsVisible(false);
+    setVisible(false);
+    setTimeout(onClose, 300); // Allow animation to complete
   };
-  
-  // Click the ad
-  const handleClick = (e: React.MouseEvent) => {
-    // Don't propagate clicks on the ad to the close button
-    e.stopPropagation();
-    
-    // In a real app, you would track this click
-    console.log('Ad clicked');
+
+  // Position classes
+  const positionClasses = {
+    'top-left': 'top-4 left-4',
+    'top-right': 'top-4 right-4',
+    'bottom-left': 'bottom-4 left-4',
+    'bottom-right': 'bottom-4 right-4',
   };
-  
-  // Get position classes
-  const getPositionClasses = () => {
-    switch (position) {
-      case 'bottom-right':
-        return 'bottom-4 right-4';
-      case 'bottom-left':
-        return 'bottom-4 left-4';
-      case 'top-right':
-        return 'top-4 right-4';
-      case 'top-left':
-        return 'top-4 left-4';
-      default:
-        return 'bottom-4 right-4';
-    }
-  };
-  
-  // Generate random ad content
-  const getRandomAdContent = () => {
-    const adTypes = [
-      // Simple text ad
-      <div key="text" className="text-center">
-        <h4 className="font-bold text-lg mb-2">Special Offer!</h4>
-        <p className="mb-2">Get premium access for 50% off today only!</p>
-        <button className="bg-yellow-500 hover:bg-yellow-600 text-black font-bold py-2 px-4 rounded">
-          Claim Now
-        </button>
-      </div>,
-      
-      // Image ad
-      <div key="image" className="text-center">
-        <div className="h-32 bg-gradient-to-r from-purple-500 to-blue-500 flex items-center justify-center mb-2 rounded">
-          <span className="text-white font-bold text-xl">PREMIUM CONTENT</span>
-        </div>
-        <p className="font-bold">Unlock exclusive videos now!</p>
-      </div>
-    ];
-    
-    return adTypes[Math.floor(Math.random() * adTypes.length)];
-  };
-  
-  if (!isVisible || !adContent) {
-    return null;
-  }
-  
+
   return (
-    <div
-      className={`fixed z-50 ${getPositionClasses()} max-w-xs w-full transition-all duration-300 transform translate-y-0 opacity-100`}
-    >
-      <div className="bg-white dark:bg-dark-card shadow-lg rounded-lg overflow-hidden border border-gray-200 dark:border-dark-border">
-        {/* Close button */}
-        <button
-          onClick={handleClose}
-          className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 z-10"
-          aria-label="Close ad"
+    <AnimatePresence>
+      {visible && (
+        <motion.div
+          className={`fixed ${positionClasses[position]} z-50 max-w-xs sm:max-w-sm`}
+          initial={{ opacity: 0, scale: 0.8, y: 50 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.8, y: 50 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 25 }}
         >
-          <FiX size={20} />
-        </button>
-        
-        {/* Ad content */}
-        <div
-          className="p-4 cursor-pointer"
-          onClick={handleClick}
-        >
-          {adContent}
-        </div>
-        
-        {/* Ad indicator */}
-        <div className="bg-gray-100 dark:bg-dark-border px-2 py-1 text-xs text-gray-500 dark:text-gray-400">
-          Advertisement
-        </div>
-      </div>
-    </div>
+          <div className="bg-gray-900 border border-gray-700 rounded-lg shadow-2xl overflow-hidden">
+            <div className="relative p-4">
+              <button
+                onClick={handleClose}
+                className="absolute top-2 right-2 bg-gray-800 p-1 rounded-full text-gray-400 hover:text-white hover:bg-gray-700 transition-colors"
+              >
+                <BiX size={20} />
+              </button>
+              
+              <div className="mb-3 pt-2">
+                <h3 className="text-white font-bold text-lg">Special Offer</h3>
+                <p className="text-gray-300 text-sm">Upgrade to premium for an ad-free experience!</p>
+              </div>
+              
+              <div className="my-3 bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg p-4 text-white text-center">
+                <span className="text-xl font-bold">30% OFF</span>
+                <p className="text-sm">Limited Time Only</p>
+              </div>
+              
+              <div className="flex space-x-2 mt-4">
+                <motion.button
+                  className="flex-1 bg-blue-600 text-white py-2 px-4 rounded-lg font-medium"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
+                  Upgrade Now
+                </motion.button>
+                <motion.button
+                  className="bg-gray-800 text-gray-300 py-2 px-4 rounded-lg font-medium"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleClose}
+                >
+                  Later
+                </motion.button>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
 
