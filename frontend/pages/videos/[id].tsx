@@ -1,182 +1,140 @@
 import { useState, useEffect } from 'react';
-import { GetServerSideProps, NextPage } from 'next';
+import { GetServerSideProps } from 'next';
 import Head from 'next/head';
-import Link from 'next/link';
-import { FaThumbsUp, FaEye, FaCalendarAlt, FaTags } from 'react-icons/fa';
-import apiService, { VideoDetail, Video, Category } from '../../services/api';
-import VideoPlayer from '../../components/videos/VideoPlayer';
-import VideoGrid from '../../components/videos/VideoGrid';
+import { motion } from 'framer-motion';
+import axios from 'axios';
+import apiService, { Video, Category } from '../../services/api';
+import VideoPlayer from '../../components/player/VideoPlayer';
+import VideoMetadata from '../../components/player/VideoMetadata';
+import AnimatedVideoGrid from '../../components/videos/AnimatedVideoGrid';
+import AnimatedSection from '../../components/sections/AnimatedSection';
 
 interface VideoPageProps {
-  video: VideoDetail;
+  video: Video | null;
   relatedVideos: Video[];
   categories: Category[];
 }
 
-const VideoPage: NextPage<VideoPageProps> = ({ video, relatedVideos, categories }) => {
-  const [likes, setLikes] = useState(video.likes);
-  const [hasLiked, setHasLiked] = useState(false);
-
+export default function VideoPage({ video, relatedVideos, categories }: VideoPageProps) {
+  const [mounted, setMounted] = useState(false);
+  const [isLiking, setIsLiking] = useState(false);
+  
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+  
+  // Handle case where video is not found
+  if (!video) {
+    return (
+      <div className="container mx-auto px-4 py-12">
+        <div className="max-w-3xl mx-auto text-center">
+          <h1 className="text-3xl font-bold mb-4">Video Not Found</h1>
+          <p className="text-xl text-gray-400 mb-8">
+            The video you're looking for doesn't exist or has been removed.
+          </p>
+          <a href="/" className="inline-block bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium transition-colors">
+            Go Back Home
+          </a>
+        </div>
+      </div>
+    );
+  }
+  
+  // Handle video like function
   const handleLike = async () => {
-    if (hasLiked) return;
+    if (isLiking) return;
     
     try {
-      const result = await apiService.likeVideo(video.id);
-      setLikes(result.likes);
-      setHasLiked(true);
-      // Save liked state in localStorage
-      localStorage.setItem(`liked_${video.id}`, 'true');
+      setIsLiking(true);
+      const response = await apiService.likeVideo(video.id);
+      // Success is handled by the VideoMetadata component
     } catch (error) {
       console.error('Error liking video:', error);
+    } finally {
+      setIsLiking(false);
     }
   };
-
-  // Check if user has already liked this video
-  useEffect(() => {
-    const hasLikedBefore = localStorage.getItem(`liked_${video.id}`) === 'true';
-    setHasLiked(hasLikedBefore);
-  }, [video.id]);
-
-  // Find category name by ID
-  const getCategory = () => {
-    const category = categories.find(c => c.id === video.category_id);
-    return category ? category.name : 'Unknown';
-  };
-
-  // Format date
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
-  };
-
-  // Format views with K/M suffix
-  const formatViews = (views: number): string => {
-    if (views >= 1000000) {
-      return `${(views / 1000000).toFixed(1)}M`;
-    } else if (views >= 1000) {
-      return `${(views / 1000).toFixed(1)}K`;
-    } else {
-      return `${views}`;
-    }
-  };
-
+  
   return (
     <>
       <Head>
-        <title>{video.seo_title || video.title}</title>
-        <meta name="description" content={video.seo_description || `Watch ${video.title}`} />
+        <title>{video.seo_title || video.title} - VibeStream</title>
+        <meta name="description" content={video.seo_description || `Watch ${video.title} on VibeStream`} />
+        <meta property="og:title" content={video.seo_title || video.title} />
+        <meta property="og:description" content={video.seo_description || `Watch ${video.title} on VibeStream`} />
+        <meta property="og:image" content={video.thumbnail_url} />
+        <meta property="og:type" content="video" />
       </Head>
-
+      
       <main className="container mx-auto px-4 py-8">
-        {/* Video player */}
-        <div className="bg-gray-800 rounded-lg overflow-hidden mb-6">
-          <VideoPlayer video={video} />
-        </div>
-
-        {/* Video info */}
-        <div className="bg-gray-800 rounded-lg p-6 mb-8">
-          <h1 className="text-2xl md:text-3xl font-bold mb-4">{video.title}</h1>
-          
-          <div className="flex flex-wrap gap-4 text-gray-400 mb-6">
-            <div className="flex items-center">
-              <FaEye className="mr-2" />
-              <span>{formatViews(video.views)} views</span>
-            </div>
-            <div className="flex items-center">
-              <FaCalendarAlt className="mr-2" />
-              <span>{formatDate(video.created_at)}</span>
-            </div>
-            <div className="flex items-center">
-              <Link href={`/categories/${getCategory().toLowerCase()}`} legacyBehavior>
-                <a className="hover:text-white hover:underline transition-colors">
-                  {getCategory()}
-                </a>
-              </Link>
-            </div>
-          </div>
-
-          {/* Like button */}
-          <button
-            onClick={handleLike}
-            disabled={hasLiked}
-            className={`flex items-center px-4 py-2 rounded-full transition-colors ${
-              hasLiked 
-                ? 'bg-green-700 text-white cursor-default' 
-                : 'bg-gray-700 hover:bg-gray-600 text-white'
-            }`}
+        <div className="max-w-6xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.5 }}
           >
-            <FaThumbsUp className="mr-2" />
-            <span>{likes} Likes</span>
-          </button>
-
-          {/* Tags */}
-          {video.tags && video.tags.length > 0 && (
-            <div className="mt-6">
-              <div className="flex items-center mb-2">
-                <FaTags className="mr-2 text-gray-400" />
-                <span className="text-gray-400">Tags</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {video.tags.map((tag, index) => (
-                  <span 
-                    key={index} 
-                    className="bg-gray-700 px-3 py-1 rounded-full text-sm"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
+            {/* Video Player */}
+            <VideoPlayer video={video} className="mb-6 rounded-lg overflow-hidden shadow-xl" />
+            
+            {/* Video Metadata */}
+            <VideoMetadata video={video} categories={categories} onLike={handleLike} />
+          </motion.div>
+          
+          {/* Related Videos Section */}
+          {relatedVideos.length > 0 && (
+            <AnimatedSection title="Related Videos" viewAllLink="/">
+              <AnimatedVideoGrid videos={relatedVideos} columns={4} showCategory={true} />
+            </AnimatedSection>
           )}
-        </div>
-
-        {/* Related videos */}
-        <div className="mb-8">
-          <h2 className="text-xl font-bold mb-4">Related Videos</h2>
-          <VideoGrid 
-            videos={relatedVideos} 
-            columns={4}
-            size="small"
-          />
         </div>
       </main>
     </>
   );
-};
+}
 
-export const getServerSideProps: GetServerSideProps = async (context) => {
-  const { id } = context.params || {};
-  
+export const getServerSideProps: GetServerSideProps = async ({ params }) => {
   try {
-    // Convert id to number
-    const videoId = Number(id);
+    // Get video ID from params
+    const id = Number(params?.id);
+    if (isNaN(id)) {
+      return { props: { video: null, relatedVideos: [], categories: [] } };
+    }
     
-    // Fetch video, related videos, and categories
+    // Fetch data in parallel
     const [video, relatedVideos, categories] = await Promise.all([
-      apiService.getVideo(videoId),
-      apiService.getRelatedVideos(videoId),
-      apiService.getCategories()
+      apiService.fetchVideo(id),
+      apiService.fetchRelatedVideos(id, 6),
+      apiService.fetchCategories()
     ]);
-
+    
+    // Record a view for this video if a valid video was found
+    if (video) {
+      try {
+        // We don't await this to avoid slowing down the page load
+        // This is just incrementing the view count in the background
+        axios.post(`/api/videos/${id}/view`).catch(() => {});
+      } catch (error) {
+        // Silently fail - views are not critical
+        console.error('Error recording view:', error);
+      }
+    }
+    
     return {
       props: {
         video,
-        relatedVideos,
-        categories
+        relatedVideos: relatedVideos || [],
+        categories: categories || []
       }
     };
   } catch (error) {
-    console.error('Error fetching video page data:', error);
+    console.error('Error fetching video data:', error);
     
-    // Return 404 if video not found
     return {
-      notFound: true
+      props: {
+        video: null,
+        relatedVideos: [],
+        categories: []
+      }
     };
   }
 };
-
-export default VideoPage;

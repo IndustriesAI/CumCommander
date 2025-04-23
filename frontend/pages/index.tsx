@@ -27,6 +27,9 @@ const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, cat
       <Head>
         <title>VibeStream - Watch Amazing Videos</title>
         <meta name="description" content="Discover and watch the best videos on VibeStream" />
+        <meta property="og:title" content="VibeStream - Watch Amazing Videos" />
+        <meta property="og:description" content="Discover and watch the best videos on VibeStream" />
+        <meta property="og:type" content="website" />
       </Head>
 
       <main className="container mx-auto px-4 py-8">
@@ -37,9 +40,9 @@ const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, cat
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <div className="bg-gray-800 rounded-lg p-8 md:p-12">
+          <div className="bg-gray-800 rounded-lg p-8 md:p-12 shadow-lg">
             <motion.h1 
-              className="text-3xl md:text-4xl font-bold mb-4"
+              className="text-3xl md:text-4xl font-bold mb-4 bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500"
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.4, delay: 0.2 }}
@@ -62,8 +65,8 @@ const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, cat
             >
               <Link href="/trending" legacyBehavior>
                 <motion.a 
-                  className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg font-medium transition-colors"
-                  whileHover={{ scale: 1.05 }}
+                  className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg font-medium transition-colors shadow-md"
+                  whileHover={{ scale: 1.05, boxShadow: "0px 5px 15px rgba(0, 0, 0, 0.2)" }}
                   whileTap={{ scale: 0.95 }}
                 >
                   Trending Videos
@@ -71,8 +74,8 @@ const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, cat
               </Link>
               <Link href="/categories" legacyBehavior>
                 <motion.a 
-                  className="bg-gray-700 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition-colors"
-                  whileHover={{ scale: 1.05 }}
+                  className="bg-gray-700 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition-colors shadow-md"
+                  whileHover={{ scale: 1.05, boxShadow: "0px 5px 15px rgba(0, 0, 0, 0.2)" }}
                   whileTap={{ scale: 0.95 }}
                 >
                   Browse Categories
