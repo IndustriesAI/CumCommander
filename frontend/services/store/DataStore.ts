@@ -77,7 +77,7 @@ export class DataStore {
     }
     
     try {
-      const categories = await apiService.getCategories();
+      const categories = await apiService.fetchCategories();
       if (categories && categories.length > 0) {
         this.data.categories = categories;
       }
@@ -176,6 +176,7 @@ export class DataStore {
    */
   async getVideosByCategory(categoryId: number, page = 1, perPage = 12): Promise<{videos: Video[], total: number, totalPages: number}> {
     try {
+      // Use standard videos endpoint with category filter
       const response = await apiService.getVideos(page, perPage, categoryId);
       if (!response) {
         return {videos: [], total: 0, totalPages: 0};
@@ -200,7 +201,7 @@ export class DataStore {
    */
   async getRelatedVideos(videoId: number, limit = 6): Promise<Video[]> {
     try {
-      const response = await apiService.getRelatedVideos(videoId, limit);
+      const response = await apiService.fetchRelatedVideos(videoId, limit);
       if (!response) {
         return [];
       }

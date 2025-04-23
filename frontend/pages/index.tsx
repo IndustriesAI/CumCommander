@@ -5,6 +5,7 @@ import { GetStaticProps, NextPage } from 'next';
 import { FaArrowRight } from 'react-icons/fa';
 import { motion } from 'framer-motion';
 import apiService, { Video, Category } from '../services/api';
+import { useDataStore } from '../services/store';
 import AnimatedVideoGrid from '../components/videos/AnimatedVideoGrid';
 import AnimatedSection from '../components/sections/AnimatedSection';
 import AnimatedCategoryGrid from '../components/categories/AnimatedCategoryGrid';
@@ -17,9 +18,29 @@ interface HomePageProps {
 
 const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, categories }) => {
   const [mounted, setMounted] = useState(false);
+  const dataStore = useDataStore();
+  
+  // Local state for client-side data updates
+  const [clientFeaturedVideos, setClientFeaturedVideos] = useState<Video[]>(featuredVideos);
+  const [clientTrendingVideos, setClientTrendingVideos] = useState<Video[]>(trendingVideos);
+  const [clientCategories, setClientCategories] = useState<Category[]>(categories);
 
   useEffect(() => {
     setMounted(true);
+    
+    // Update data from store on client-side for fresher data
+    const fetchClientData = async () => {
+      // Only update if we have data in the store
+      const storeFeatured = await dataStore.getFeaturedVideos(4);
+      const storeTrending = await dataStore.getTrendingVideos(4);
+      const storeCategories = await dataStore.getCategories();
+      
+      if (storeFeatured.length > 0) setClientFeaturedVideos(storeFeatured);
+      if (storeTrending.length > 0) setClientTrendingVideos(storeTrending);
+      if (storeCategories.length > 0) setClientCategories(storeCategories);
+    };
+    
+    fetchClientData();
   }, []);
 
   return (
@@ -86,22 +107,22 @@ const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, cat
         </motion.section>
 
         {/* Featured Videos Section */}
-        {featuredVideos.length > 0 && (
+        {clientFeaturedVideos.length > 0 && (
           <AnimatedSection title="Featured Videos" viewAllLink="/featured">
-            <AnimatedVideoGrid videos={featuredVideos} columns={4} />
+            <AnimatedVideoGrid videos={clientFeaturedVideos} columns={4} />
           </AnimatedSection>
         )}
 
         {/* Trending Videos Section */}
-        {trendingVideos.length > 0 && (
+        {clientTrendingVideos.length > 0 && (
           <AnimatedSection title="Trending Now" viewAllLink="/trending">
-            <AnimatedVideoGrid videos={trendingVideos} columns={4} />
+            <AnimatedVideoGrid videos={clientTrendingVideos} columns={4} />
           </AnimatedSection>
         )}
 
         {/* Categories Section */}
         <AnimatedSection title="Browse Categories">
-          <AnimatedCategoryGrid categories={categories} columns={6} />
+          <AnimatedCategoryGrid categories={clientCategories} columns={6} />
         </AnimatedSection>
       </main>
     </>
@@ -110,11 +131,11 @@ const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, cat
 
 export const getStaticProps: GetStaticProps = async () => {
   try {
-    // Fetch data in parallel
+    // Fetch data in parallel using server-side safe methods
     const [featuredVideos, trendingVideos, categories] = await Promise.all([
-      apiService.getFeaturedVideos(4),
-      apiService.getTrendingVideos(4),
-      apiService.getCategories()
+      apiService.fetchFeaturedVideos(4),
+      apiService.fetchTrendingVideos(4),
+      apiService.fetchCategories()
     ]);
 
     return {

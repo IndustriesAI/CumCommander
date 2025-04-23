@@ -1,75 +1,79 @@
 version: '3.8'
 
 services:
-  db:
+  # PostgreSQL database
+  postgres:
     image: postgres:15-alpine
-    volumes:
-      - postgres_data:/var/lib/postgresql/data/
     environment:
-      - POSTGRES_USER=vibestream
-      - POSTGRES_PASSWORD=vibestream
-      - POSTGRES_DB=vibestream
+      POSTGRES_USER: ${PGUSER:-vibestream}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-vibestream}
+      POSTGRES_DB: ${PGDATABASE:-vibestream}
+    volumes:
+      - postgres_data:/var/lib/postgres/data
     ports:
-      - "5432:5432"
+      - "${PGPORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vibestream"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-vibestream}"]
+      interval: 10s
       timeout: 5s
       retries: 5
 
+  # Backend API service
   api:
     build:
       context: .
       dockerfile: docker/Dockerfile.api
-    volumes:
-      - .:/app
-    ports:
-      - "5000:5000"
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://vibestream:vibestream@db:5432/vibestream
+      - DATABASE_URL=postgresql://${PGUSER:-vibestream}:${PGPASSWORD:-vibestream}@postgres:5432/${PGDATABASE:-vibestream}
       - STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
       - STREAMTAPE_KEY=${STREAMTAPE_KEY}
-      - FLASK_APP=main.py
-      - FLASK_ENV=development
-      - FLASK_DEBUG=1
-    command: gunicorn --bind 0.0.0.0:5000 --workers 4 --reload main:app
+      - SECRET_KEY=${SECRET_KEY:-verysecretsecretkey}
+      - DEBUG=${DEBUG:-False}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./:/app
+      - ./static:/app/static
+    restart: unless-stopped
 
+  # Frontend Next.js application
   frontend:
     build:
       context: .
       dockerfile: docker/Dockerfile.frontend
-    volumes:
-      - ./frontend:/app/frontend
-      - /app/frontend/node_modules
-    ports:
-      - "3000:3000"
     depends_on:
       - api
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:5000/api
-    command: npm run dev
+      - NEXT_PUBLIC_API_URL=http://api:8000
+      - NEXT_PUBLIC_STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
+      - NEXT_PUBLIC_STREAMTAPE_KEY=${STREAMTAPE_KEY}
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
 
+  # Crux data aggregation service
   crux:
     build:
       context: .
       dockerfile: docker/Dockerfile.crux
-    volumes:
-      - .:/app
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
+      api:
+        condition: service_started
     environment:
-      - DATABASE_URL=postgresql://vibestream:vibestream@db:5432/vibestream
+      - DATABASE_URL=postgresql://${PGUSER:-vibestream}:${PGPASSWORD:-vibestream}@postgres:5432/${PGDATABASE:-vibestream}
       - STREAMTAPE_LOGIN=${STREAMTAPE_LOGIN}
       - STREAMTAPE_KEY=${STREAMTAPE_KEY}
-      - LOG_LEVEL=INFO
-      - VIDEO_FETCH_INTERVAL_HOURS=6
-      - VIDEO_PROCESSING_INTERVAL_HOURS=1
-      - ANALYTICS_INTERVAL_HOURS=24
-    command: python -m crux.worker
+      - REQUEST_DELAY=${REQUEST_DELAY:-2}
+      - MAX_VIDEOS_PER_RUN=${MAX_VIDEOS_PER_RUN:-10}
+    volumes:
+      - ./crux:/app/crux
+    restart: unless-stopped
 
 volumes:
   postgres_data:
+    driver: local
