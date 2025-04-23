@@ -2,37 +2,13 @@
  * VibeStream DataStore
  * Client-side data management and caching layer
  */
-import { ApiService } from '../api';
+import apiService, { Video, Category, PaginatedResponse } from '../api';
 import { formatDuration } from '../../utils/videoUtils';
 
-// Types
-interface Video {
-  id: number;
-  title: string;
-  duration: number;
+// Additional types
+interface VideoWithFormattedDuration extends Video {
   duration_formatted: string;
-  thumbnail_url: string;
-  category_id: number;
-  views: number;
-  likes: number;
-  is_featured: boolean;
-  is_trending: boolean;
   is_premium?: boolean;
-  created_at: string;
-  tags: string[];
-  embed_code?: string;
-  streamtape_url?: string;
-  streamtape_id?: string;
-  source_platform?: string;
-  source_id?: string;
-}
-
-interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string;
-  is_active: boolean;
 }
 
 interface User {
@@ -53,11 +29,9 @@ interface StoredData {
 }
 
 export class DataStore {
-  private apiService: ApiService;
   private data: StoredData;
   
   constructor() {
-    this.apiService = new ApiService();
     this.data = {
       categories: [],
       videos: [],
@@ -103,7 +77,7 @@ export class DataStore {
     }
     
     try {
-      const categories = await this.apiService.getCategories();
+      const categories = await apiService.getCategories();
       if (categories && categories.length > 0) {
         this.data.categories = categories;
       }
@@ -119,7 +93,7 @@ export class DataStore {
    */
   async getNewestVideos(limit = 8): Promise<Video[]> {
     try {
-      const response = await this.apiService.getNewest(limit);
+      const response = await apiService.fetchNewestVideos(limit);
       if (!response) {
         return [];
       }
@@ -139,7 +113,7 @@ export class DataStore {
    */
   async getTrendingVideos(limit = 8): Promise<Video[]> {
     try {
-      const response = await this.apiService.getTrending(limit);
+      const response = await apiService.fetchTrendingVideos(limit);
       if (!response) {
         return [];
       }
@@ -159,7 +133,7 @@ export class DataStore {
    */
   async getFeaturedVideos(limit = 5): Promise<Video[]> {
     try {
-      const response = await this.apiService.getFeatured(limit);
+      const response = await apiService.fetchFeaturedVideos(limit);
       if (!response) {
         return [];
       }
@@ -185,7 +159,7 @@ export class DataStore {
     }
     
     try {
-      const video = await this.apiService.getVideo(id);
+      const video = await apiService.fetchVideo(id);
       if (video) {
         this.cacheVideos([video]);
         return video;
@@ -202,7 +176,7 @@ export class DataStore {
    */
   async getVideosByCategory(categoryId: number, page = 1, perPage = 12): Promise<{videos: Video[], total: number, totalPages: number}> {
     try {
-      const response = await this.apiService.getVideos(page, perPage, categoryId);
+      const response = await apiService.getVideos(page, perPage, categoryId);
       if (!response) {
         return {videos: [], total: 0, totalPages: 0};
       }
@@ -226,7 +200,7 @@ export class DataStore {
    */
   async getRelatedVideos(videoId: number, limit = 6): Promise<Video[]> {
     try {
-      const response = await this.apiService.getRelatedVideos(videoId, limit);
+      const response = await apiService.getRelatedVideos(videoId, limit);
       if (!response) {
         return [];
       }
@@ -246,7 +220,7 @@ export class DataStore {
    */
   async searchVideos(query: string, page = 1, perPage = 12): Promise<{videos: Video[], total: number, totalPages: number}> {
     try {
-      const response = await this.apiService.searchVideos(query, page, perPage);
+      const response = await apiService.searchVideos(query, page, perPage);
       if (!response) {
         return {videos: [], total: 0, totalPages: 0};
       }
@@ -270,15 +244,16 @@ export class DataStore {
    */
   async likeVideo(videoId: number): Promise<boolean> {
     try {
-      const success = await this.apiService.likeVideo(videoId);
-      if (success) {
+      const result = await apiService.likeVideo(videoId);
+      if (result && result.success) {
         // Update the cached video if it exists
         const videoIndex = this.data.videos.findIndex(v => v.id === videoId);
         if (videoIndex >= 0) {
-          this.data.videos[videoIndex].likes++;
+          this.data.videos[videoIndex].likes = result.likes || this.data.videos[videoIndex].likes + 1;
         }
+        return true;
       }
-      return success;
+      return false;
     } catch (error) {
       console.error(`Error liking video ${videoId}:`, error);
       return false;
@@ -292,7 +267,7 @@ export class DataStore {
     // This would connect to an actual API endpoint in production
     try {
       // Simulate API call
-      // await this.apiService.updateUserPreferences(preferences);
+      // await apiService.updateUserPreferences(preferences);
       
       // Update local storage
       if (this.data.users.length > 0) {
