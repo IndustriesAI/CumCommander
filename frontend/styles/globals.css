@@ -2,90 +2,124 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Additional global styles */
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #1f2937; /* bg-gray-800 */
+}
+
+::-webkit-scrollbar-thumb {
+  background: #374151; /* bg-gray-700 */
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4b5563; /* bg-gray-600 */
+}
+
+/* Base styles */
+html,
 body {
-  @apply bg-gray-900 text-white;
+  padding: 0;
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
+    Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
+  background-color: #111827; /* bg-gray-900 */
+  color: #f9fafb; /* text-gray-50 */
+  scroll-behavior: smooth;
 }
 
-/* Video.js custom styles */
-.vjs-theme-city {
-  --vjs-theme-city--primary: #ff4d4f;
-  --vjs-theme-city--secondary: #fff;
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
-.vjs-theme-city .vjs-big-play-button {
+* {
+  box-sizing: border-box;
+}
+
+/* Video.js custom theme */
+.video-js.vjs-theme-fantasy {
+  --vjs-theme-fantasy--primary: #3b82f6;
+  --vjs-theme-fantasy--secondary: #1f2937;
+}
+
+.video-js.vjs-theme-fantasy .vjs-big-play-button {
   width: 70px;
   height: 70px;
-  background: none;
+  background: var(--vjs-theme-fantasy--primary);
+  border-radius: 50%;
   line-height: 70px;
-  font-size: 80px;
   border: none;
   top: 50%;
   left: 50%;
-  margin-top: -35px;
-  margin-left: -35px;
-  color: var(--vjs-theme-city--primary);
+  transform: translate(-50%, -50%);
 }
 
-.vjs-theme-city .vjs-control-bar {
+.video-js.vjs-theme-fantasy .vjs-big-play-button .vjs-icon-placeholder:before {
+  font-size: 40px;
+  line-height: 70px;
+}
+
+.video-js.vjs-theme-fantasy:hover .vjs-big-play-button,
+.video-js.vjs-theme-fantasy .vjs-big-play-button:focus {
+  background-color: var(--vjs-theme-fantasy--primary);
+  opacity: 0.9;
+}
+
+.video-js.vjs-theme-fantasy .vjs-control-bar {
+  background-color: var(--vjs-theme-fantasy--secondary);
   height: 50px;
-  padding-top: 10px;
-  background: linear-gradient(0deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 60%, transparent 100%);
 }
 
-.vjs-theme-city .vjs-button > .vjs-icon-placeholder:before {
-  line-height: 30px;
+.video-js.vjs-theme-fantasy .vjs-button > .vjs-icon-placeholder:before {
+  line-height: 50px;
 }
 
-.vjs-theme-city .vjs-play-progress {
-  background-color: var(--vjs-theme-city--primary);
+.video-js.vjs-theme-fantasy .vjs-play-progress {
+  background-color: var(--vjs-theme-fantasy--primary);
 }
 
-.vjs-theme-city .vjs-progress-control {
+.video-js.vjs-theme-fantasy .vjs-progress-control {
   font-size: 14px;
 }
 
+.video-js.vjs-theme-fantasy .vjs-progress-holder {
+  font-size: 14px;
+  height: 5px;
+}
+
+/* Custom animations */
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 2s infinite linear;
+  background: linear-gradient(to right, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.05) 50%, rgba(255, 255, 255, 0) 100%);
+  background-size: 1000px 100%;
+}
+
 /* Custom utility classes */
-.aspect-video {
-  aspect-ratio: 16 / 9;
+.text-gradient {
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500;
 }
 
-.line-clamp-1 {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.hover-card {
+  @apply transition-all duration-300 hover:shadow-lg;
 }
 
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.line-clamp-3 {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* Embedded video container styles */
-.embed-container {
-  position: relative;
-  padding-bottom: 56.25%; /* 16:9 */
-  height: 0;
-  overflow: hidden;
-  width: 100%;
-}
-
-.embed-container iframe,
-.embed-container object,
-.embed-container embed {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+/* Fix for NextJS Image placeholders */
+.image-container span {
+  width: 100% !important;
+  height: 100% !important;
 }

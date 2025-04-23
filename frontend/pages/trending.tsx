@@ -1,98 +1,137 @@
-import React from 'react';
-import { GetServerSideProps } from 'next';
-import { useRouter } from 'next/router';
-import Layout from '../components/layout/Layout';
-import VideoGrid from '../components/videos/VideoGrid';
-import Pagination from '../components/common/Pagination';
-import { Category, PaginatedResponse, Video, categoriesApi, videosApi } from '../services/api';
+import { useState, useEffect } from 'react';
+import { GetServerSideProps, NextPage } from 'next';
+import Head from 'next/head';
+import { motion } from 'framer-motion';
+import apiService, { Video } from '../services/api';
+import AnimatedVideoGrid from '../components/videos/AnimatedVideoGrid';
 
 interface TrendingPageProps {
-  videos: PaginatedResponse<Video>;
-  categories: Category[];
-  error?: string;
+  videos: Video[];
+  page: number;
+  totalPages: number;
 }
 
-export const getServerSideProps: GetServerSideProps<TrendingPageProps> = async (context) => {
-  const page = Number(context.query.page) || 1;
-  const perPage = Number(context.query.per_page) || 24;
-  
+const TrendingPage: NextPage<TrendingPageProps> = ({ videos: initialVideos, page: initialPage, totalPages }) => {
+  const [mounted, setMounted] = useState(false);
+  const [videos, setVideos] = useState<Video[]>(initialVideos);
+  const [page, setPage] = useState(initialPage);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Load more videos when the user clicks "Load More"
+  const loadMore = async () => {
+    if (loading || page >= totalPages) return;
+
+    setLoading(true);
+    try {
+      const nextPage = page + 1;
+      const response = await apiService.getVideos(nextPage, 12, undefined, undefined, 'trending');
+      
+      setVideos(prevVideos => [...prevVideos, ...response.items]);
+      setPage(nextPage);
+    } catch (error) {
+      console.error('Error loading more videos:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <Head>
+        <title>Trending Videos - VibeStream</title>
+        <meta name="description" content="Watch the most trending videos on VibeStream" />
+        <meta property="og:title" content="Trending Videos - VibeStream" />
+        <meta property="og:description" content="Watch the most trending videos on VibeStream" />
+        <meta property="og:type" content="website" />
+      </Head>
+
+      <main className="container mx-auto px-4 py-8">
+        {/* Hero Section */}
+        <motion.section
+          className="mb-8"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          <div className="bg-gradient-to-r from-red-900 to-red-700 rounded-lg p-8 text-center shadow-lg">
+            <h1 className="text-3xl md:text-4xl font-bold mb-4">
+              Trending Videos
+            </h1>
+            <p className="text-xl text-gray-100 max-w-2xl mx-auto">
+              Discover what's hot right now. These videos are gaining popularity and trending across our platform.
+            </p>
+          </div>
+        </motion.section>
+
+        {/* Videos Grid */}
+        <section>
+          {videos.length > 0 ? (
+            <>
+              <AnimatedVideoGrid videos={videos} columns={4} />
+              
+              {/* Load More Button */}
+              {page < totalPages && (
+                <div className="mt-10 text-center">
+                  <motion.button
+                    onClick={loadMore}
+                    className="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg font-medium transition-colors shadow-md"
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <>
+                        <span className="inline-block w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span>
+                        Loading...
+                      </>
+                    ) : (
+                      'Load More'
+                    )}
+                  </motion.button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="text-center py-20">
+              <h2 className="text-2xl font-bold mb-4">No trending videos found</h2>
+              <p className="text-gray-400 mb-8">
+                Check back later for trending content.
+              </p>
+            </div>
+          )}
+        </section>
+      </main>
+    </>
+  );
+};
+
+export const getServerSideProps: GetServerSideProps = async ({ query }) => {
   try {
-    const [videos, categories] = await Promise.all([
-      videosApi.getTrendingVideos(page, perPage),
-      categoriesApi.getCategories(),
-    ]);
+    const page = Number(query.page) || 1;
+    const response = await apiService.getVideos(page, 12, undefined, undefined, 'trending');
     
     return {
       props: {
-        videos,
-        categories,
-      },
+        videos: response.items,
+        page: response.page,
+        totalPages: response.total_pages
+      }
     };
   } catch (error) {
     console.error('Error fetching trending videos:', error);
+    
     return {
       props: {
-        videos: { items: [], page: 1, per_page: perPage, total: 0, total_pages: 0 },
-        categories: [],
-        error: 'Failed to load trending videos. Please try again later.',
-      },
+        videos: [],
+        page: 1,
+        totalPages: 1
+      }
     };
   }
-};
-
-const TrendingPage: React.FC<TrendingPageProps> = ({ videos, categories, error }) => {
-  const router = useRouter();
-  const currentPage = Number(router.query.page) || 1;
-  
-  // Handle pagination
-  const handlePageChange = (page: number) => {
-    router.push({
-      pathname: router.pathname,
-      query: { ...router.query, page },
-    });
-  };
-  
-  return (
-    <Layout 
-      title="Trending Videos - VibeStream"
-      description="Explore the currently trending videos on VibeStream"
-      categories={categories}
-    >
-      <div className="container mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white mb-4">
-            Trending Videos
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400 mb-4">
-            Discover the hottest and most popular videos right now on VibeStream.
-          </p>
-          <div className="text-sm text-gray-600 dark:text-gray-400">
-            {videos.total} videos found
-          </div>
-        </div>
-        
-        <VideoGrid 
-          videos={videos.items}
-          isLoading={false}
-          error={error}
-          columns={4}
-          size="medium"
-          emptyMessage="No trending videos available at the moment."
-        />
-        
-        {videos.total_pages > 1 && (
-          <Pagination 
-            currentPage={currentPage}
-            totalPages={videos.total_pages}
-            onPageChange={handlePageChange}
-            pageSize={videos.per_page}
-            totalItems={videos.total}
-            showPageSize={true}
-          />
-        )}
-      </div>
-    </Layout>
-  );
 };
 
 export default TrendingPage;
