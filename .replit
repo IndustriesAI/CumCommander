@@ -42,7 +42,7 @@ mode = "sequential"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "cd ."
+args = "cd frontend"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
