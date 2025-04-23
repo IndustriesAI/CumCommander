@@ -15,7 +15,7 @@ const nextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: 'http://localhost:5000/api/:path*', // Flask API endpoint
+        destination: 'http://0.0.0.0:5000/api/:path*', // Flask API endpoint
       },
     ];
   },

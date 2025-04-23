@@ -9,7 +9,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   
   try {
     // Forward query parameters to the Flask backend
-    const response = await axios.get('http://localhost:5000/api/videos', {
+    const response = await axios.get('http://0.0.0.0:5000/api/videos', {
       params: req.query
     });
     
