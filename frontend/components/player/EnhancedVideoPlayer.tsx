@@ -28,7 +28,7 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(autoplay);
   const [isMuted, setIsMuted] = useState(false);
-  const controlsTimerRef = useRef<NodeJS.Timeout>();
+  const controlsTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   // Handle StreamTape embedded source
   const isStreamTape = src && (src.includes('streamtape.com') || src.includes('iframe'));
@@ -58,7 +58,10 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
 
       player.on('play', () => setIsPlaying(true));
       player.on('pause', () => setIsPlaying(false));
-      player.on('volumechange', () => setIsMuted(player.muted()));
+      player.on('volumechange', () => {
+        const isMuted = player.muted() || false;
+        setIsMuted(isMuted);
+      });
 
       // Hide/show controls based on mouse movement
       const playerContainer = videoRef.current;

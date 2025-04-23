@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { BiLike, BiShareAlt, BiAddToQueue, BiInfoCircle, BiTag, BiCalendarAlt, BiShow, BiChevronDown, BiChevronUp } from 'react-icons/bi';
 import { format } from 'date-fns';
 import { slideInLeft, slideInRight, pulse, progressiveReveal } from '../../utils/animations';
