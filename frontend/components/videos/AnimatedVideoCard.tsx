@@ -24,12 +24,54 @@ const imageVariants = {
   }
 };
 
+// Featured shimmer effect
+const featuredImageVariants = {
+  hover: { 
+    scale: 1.1,
+    transition: { duration: 0.3 }
+  },
+  shimmer: {
+    background: [
+      "linear-gradient(to right, rgba(96, 165, 250, 0) 0%, rgba(96, 165, 250, 0.1) 20%, rgba(96, 165, 250, 0.2) 40%, rgba(96, 165, 250, 0.1) 60%, rgba(96, 165, 250, 0) 80%)",
+      "linear-gradient(to right, rgba(96, 165, 250, 0) 20%, rgba(96, 165, 250, 0.1) 40%, rgba(96, 165, 250, 0.2) 60%, rgba(96, 165, 250, 0.1) 80%, rgba(96, 165, 250, 0) 100%)",
+      "linear-gradient(to right, rgba(96, 165, 250, 0) 40%, rgba(96, 165, 250, 0.1) 60%, rgba(96, 165, 250, 0.2) 80%, rgba(96, 165, 250, 0.1) 100%, rgba(96, 165, 250, 0) 120%)",
+      "linear-gradient(to right, rgba(96, 165, 250, 0) 0%, rgba(96, 165, 250, 0.1) 20%, rgba(96, 165, 250, 0.2) 40%, rgba(96, 165, 250, 0.1) 60%, rgba(96, 165, 250, 0) 80%)",
+    ],
+    backgroundSize: "200% 100%",
+    backgroundPosition: ["0% 0%", "100% 0%", "0% 0%"],
+    transition: {
+      duration: 3,
+      repeat: Infinity,
+      repeatType: "mirror"
+    }
+  }
+};
+
 const badgeVariants = {
   hidden: { opacity: 0, scale: 0.6 },
   visible: { 
     opacity: 1, 
     scale: 1,
     transition: { duration: 0.3, delay: 0.2 }
+  }
+};
+
+// Special animated badges
+const trendingBadgeVariants = {
+  hidden: { opacity: 0, scale: 0.6 },
+  visible: { 
+    opacity: 1, 
+    scale: 1,
+    transition: { duration: 0.3, delay: 0.2 }
+  },
+  pulse: {
+    scale: [1, 1.1, 1],
+    opacity: [1, 0.8, 1],
+    transition: {
+      duration: 1.5,
+      repeat: Infinity,
+      repeatType: "reverse"
+    }
   }
 };
 
@@ -116,7 +158,6 @@ export default function AnimatedVideoCard({
         initial="hidden"
         animate="visible"
         whileHover="hover"
-        transition={{ duration: 0.3 }}
         custom={index}
         // Adding staggered animation based on index
         style={{ 
@@ -152,9 +193,9 @@ export default function AnimatedVideoCard({
             {video.is_trending && (
               <motion.div 
                 className="absolute top-2 left-2 bg-red-500 px-2 py-1 text-xs rounded"
-                variants={badgeVariants}
+                variants={trendingBadgeVariants}
                 initial="hidden"
-                animate="visible"
+                animate={["visible", "pulse"]}
                 transition={{ delay: 0.3 }}
               >
                 Trending

@@ -3,8 +3,11 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { GetStaticProps, NextPage } from 'next';
 import { FaArrowRight } from 'react-icons/fa';
+import { motion } from 'framer-motion';
 import apiService, { Video, Category } from '../services/api';
-import VideoGrid from '../components/videos/VideoGrid';
+import AnimatedVideoGrid from '../components/videos/AnimatedVideoGrid';
+import AnimatedSection from '../components/sections/AnimatedSection';
+import AnimatedCategoryGrid from '../components/categories/AnimatedCategoryGrid';
 
 interface HomePageProps {
   featuredVideos: Video[];
@@ -28,81 +31,75 @@ const HomePage: NextPage<HomePageProps> = ({ featuredVideos, trendingVideos, cat
 
       <main className="container mx-auto px-4 py-8">
         {/* Hero Section */}
-        <section className="mb-12">
+        <motion.section
+          className="mb-12"
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+        >
           <div className="bg-gray-800 rounded-lg p-8 md:p-12">
-            <h1 className="text-3xl md:text-4xl font-bold mb-4">
+            <motion.h1 
+              className="text-3xl md:text-4xl font-bold mb-4"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.4, delay: 0.2 }}
+            >
               Welcome to VibeStream
-            </h1>
-            <p className="text-xl text-gray-300 mb-6">
+            </motion.h1>
+            <motion.p 
+              className="text-xl text-gray-300 mb-6"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.4, delay: 0.4 }}
+            >
               Discover and enjoy the best video content all in one place.
-            </p>
-            <div className="flex flex-wrap gap-4">
+            </motion.p>
+            <motion.div 
+              className="flex flex-wrap gap-4"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.6 }}
+            >
               <Link href="/trending" legacyBehavior>
-                <a className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg font-medium transition-colors">
+                <motion.a 
+                  className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg font-medium transition-colors"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
                   Trending Videos
-                </a>
+                </motion.a>
               </Link>
               <Link href="/categories" legacyBehavior>
-                <a className="bg-gray-700 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition-colors">
+                <motion.a 
+                  className="bg-gray-700 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition-colors"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
                   Browse Categories
-                </a>
+                </motion.a>
               </Link>
-            </div>
+            </motion.div>
           </div>
-        </section>
+        </motion.section>
 
         {/* Featured Videos Section */}
         {featuredVideos.length > 0 && (
-          <section className="mb-12">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-bold">Featured Videos</h2>
-              <Link href="/featured" legacyBehavior>
-                <a className="flex items-center text-blue-400 hover:text-blue-300 transition-colors">
-                  <span className="mr-2">View All</span>
-                  <FaArrowRight size={14} />
-                </a>
-              </Link>
-            </div>
-            <VideoGrid videos={featuredVideos} columns={4} />
-          </section>
+          <AnimatedSection title="Featured Videos" viewAllLink="/featured">
+            <AnimatedVideoGrid videos={featuredVideos} columns={4} />
+          </AnimatedSection>
         )}
 
         {/* Trending Videos Section */}
         {trendingVideos.length > 0 && (
-          <section className="mb-12">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-bold">Trending Now</h2>
-              <Link href="/trending" legacyBehavior>
-                <a className="flex items-center text-blue-400 hover:text-blue-300 transition-colors">
-                  <span className="mr-2">View All</span>
-                  <FaArrowRight size={14} />
-                </a>
-              </Link>
-            </div>
-            <VideoGrid videos={trendingVideos} columns={4} />
-          </section>
+          <AnimatedSection title="Trending Now" viewAllLink="/trending">
+            <AnimatedVideoGrid videos={trendingVideos} columns={4} />
+          </AnimatedSection>
         )}
 
         {/* Categories Section */}
-        <section className="mb-12">
-          <h2 className="text-2xl font-bold mb-6">Browse Categories</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-            {categories.map(category => (
-              <Link 
-                key={category.id} 
-                href={`/categories/${category.slug}`}
-                legacyBehavior
-              >
-                <a className="bg-gray-800 hover:bg-gray-700 rounded-lg p-4 text-center transition-colors">
-                  <h3 className="font-medium mb-1">{category.name}</h3>
-                  <p className="text-sm text-gray-400 line-clamp-1">
-                    {category.description || 'Explore videos'}
-                  </p>
-                </a>
-              </Link>
-            ))}
-          </div>
-        </section>
+        <AnimatedSection title="Browse Categories">
+          <AnimatedCategoryGrid categories={categories} columns={6} />
+        </AnimatedSection>
       </main>
     </>
   );
