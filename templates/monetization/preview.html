@@ -1,0 +1,613 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+<style>
+  .preview-card {
+    background-color: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+    padding: 20px;
+    margin-bottom: 25px;
+  }
+  
+  .platform-option {
+    background-color: #f9f9f9;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    padding: 10px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  
+  .platform-option:hover {
+    background-color: #f0f0f0;
+    border-color: #ccc;
+  }
+  
+  .platform-option.selected {
+    background-color: #e7f5e7;
+    border-color: #4CAF50;
+  }
+  
+  .platform-logo {
+    width: 24px;
+    height: 24px;
+    margin-right: 8px;
+  }
+  
+  .revenue-card {
+    background-image: linear-gradient(to right, #43a047, #66bb6a);
+    color: white;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 15px;
+  }
+  
+  .metrics-card {
+    background-color: #f9f9f9;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 15px;
+  }
+  
+  .platform-metrics {
+    margin-top: 15px;
+  }
+  
+  .platform-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  
+  .platform-icon {
+    width: 28px;
+    height: 28px;
+    margin-right: 10px;
+    background-color: #f5f5f5;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .result-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  
+  .video-info {
+    padding: 15px;
+    border-left: 4px solid #2196F3;
+    background-color: #f5f5f5;
+    margin-bottom: 20px;
+  }
+  
+  .form-group {
+    margin-bottom: 20px;
+  }
+  
+  .btn-preview {
+    background-color: #4CAF50;
+    color: white;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+    transition: background-color 0.2s ease;
+  }
+  
+  .btn-preview:hover {
+    background-color: #45a049;
+  }
+  
+  .revenue-value {
+    font-size: 24px;
+    font-weight: bold;
+    margin-top: 5px;
+  }
+  
+  .revenue-period {
+    font-size: 13px;
+    opacity: 0.8;
+  }
+  
+  .chart-container {
+    height: 300px;
+    margin-top: 20px;
+  }
+  
+  #loadingIndicator {
+    display: none;
+    text-align: center;
+    padding: 20px;
+  }
+  
+  .loader {
+    border: 5px solid #f3f3f3;
+    border-top: 5px solid #4CAF50;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 10px;
+  }
+  
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  
+  .tooltip-icon {
+    color: #888;
+    cursor: help;
+    margin-left: 5px;
+  }
+  
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid #eee;
+    padding: 8px 0;
+  }
+  
+  .metric-label {
+    color: #666;
+  }
+  
+  .metric-value {
+    font-weight: 500;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <h1>{{ title }}</h1>
+  
+  <div class="row">
+    <!-- Video Information -->
+    <div class="col-md-12 mb-4">
+      <div class="preview-card">
+        <h3>Video Information</h3>
+        <div class="video-info">
+          <h4>{{ video.title }}</h4>
+          <div class="row">
+            <div class="col-md-4">
+              <p><strong>Duration:</strong> {{ video.duration }}</p>
+              <p><strong>Category:</strong> {{ video.category.name if video.category else 'Uncategorized' }}</p>
+            </div>
+            <div class="col-md-4">
+              <p><strong>Views:</strong> {{ video.views }}</p>
+              <p><strong>ID:</strong> {{ video.id }}</p>
+            </div>
+            <div class="col-md-4">
+              {% if video.monetization %}
+                <p><strong>Monetization:</strong> {{ video.monetization.monetization_type }}</p>
+                <p><strong>Active:</strong> {{ 'Yes' if video.monetization.is_active else 'No' }}</p>
+              {% else %}
+                <p><strong>Monetization:</strong> Not monetized</p>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Configuration Form -->
+    <div class="col-md-5">
+      <div class="preview-card">
+        <h3>Monetization Preview Settings</h3>
+        <form id="previewForm">
+          <input type="hidden" id="videoId" value="{{ video.id }}">
+          
+          <div class="form-group">
+            <label for="views">Monthly Views</label>
+            <input type="number" class="form-control" id="views" name="views" 
+                  value="{{ video.views if video.views > 0 else 1000 }}" min="0">
+            <small class="form-text text-muted">Estimated monthly views</small>
+          </div>
+          
+          <div class="form-group">
+            <label for="duration">Video Duration (seconds)</label>
+            <input type="number" class="form-control" id="duration" name="duration" 
+                  value="{{ video.duration_seconds if video.duration_seconds else 300 }}" min="0">
+          </div>
+          
+          <div class="form-group">
+            <label>Select Platforms</label>
+            <div class="platform-options">
+              {% for platform in platforms %}
+              <div class="platform-option selected" data-platform="{{ platform.platform_id }}">
+                <div class="d-flex align-items-center">
+                  <span class="platform-icon">{{ platform.platform_id[0].upper() }}</span>
+                  <span>{{ platform.name }}</span>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          
+          <button type="button" id="previewButton" class="btn-preview">
+            <i class="fas fa-calculator"></i> Generate Preview
+          </button>
+        </form>
+      </div>
+    </div>
+    
+    <!-- Preview Results -->
+    <div class="col-md-7">
+      <div id="loadingIndicator">
+        <div class="loader"></div>
+        <p>Generating monetization preview...</p>
+      </div>
+      
+      <div id="previewResults" style="display: none;">
+        <div class="preview-card">
+          <div class="result-header">
+            <h3>Monetization Preview</h3>
+            <button class="btn btn-sm btn-outline-secondary" id="downloadReport">
+              <i class="fas fa-download"></i> Export
+            </button>
+          </div>
+          
+          <!-- Total Revenue -->
+          <div class="row">
+            <div class="col-md-4">
+              <div class="revenue-card">
+                <div class="revenue-period">DAILY REVENUE</div>
+                <div class="revenue-value" id="dailyRevenue">$0.00</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="revenue-card">
+                <div class="revenue-period">MONTHLY REVENUE</div>
+                <div class="revenue-value" id="monthlyRevenue">$0.00</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="revenue-card">
+                <div class="revenue-period">ANNUAL REVENUE</div>
+                <div class="revenue-value" id="annualRevenue">$0.00</div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Chart -->
+          <div class="chart-container">
+            <canvas id="revenueChart"></canvas>
+          </div>
+          
+          <!-- Platform-specific metrics -->
+          <div id="platformMetrics" class="platform-metrics mt-4">
+            <!-- Platform metrics will be inserted here -->
+          </div>
+        </div>
+      </div>
+      
+      <!-- Apply Monetization Button -->
+      <div id="applyMonetizationCard" class="preview-card text-center" style="display: none;">
+        <p>Like what you see? Apply these monetization settings to your video with one click.</p>
+        <button id="applyMonetizationButton" class="btn btn-primary">
+          <i class="fas fa-check"></i> Apply Monetization
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    // DOM elements
+    const previewForm = document.getElementById('previewForm');
+    const previewButton = document.getElementById('previewButton');
+    const loadingIndicator = document.getElementById('loadingIndicator');
+    const previewResults = document.getElementById('previewResults');
+    const platformOptions = document.querySelectorAll('.platform-option');
+    const applyMonetizationCard = document.getElementById('applyMonetizationCard');
+    const applyMonetizationButton = document.getElementById('applyMonetizationButton');
+    const downloadReportButton = document.getElementById('downloadReport');
+    
+    // Chart
+    let revenueChart;
+    
+    // Toggle platform selection
+    platformOptions.forEach(option => {
+      option.addEventListener('click', function() {
+        this.classList.toggle('selected');
+      });
+    });
+    
+    // Generate preview button click
+    previewButton.addEventListener('click', generatePreview);
+    
+    // Apply monetization button click
+    applyMonetizationButton.addEventListener('click', applyMonetization);
+    
+    // Download report button click
+    downloadReportButton.addEventListener('click', downloadReport);
+    
+    // Generate monetization preview
+    function generatePreview() {
+      // Show loading indicator
+      loadingIndicator.style.display = 'block';
+      previewResults.style.display = 'none';
+      applyMonetizationCard.style.display = 'none';
+      
+      // Get form data
+      const videoId = document.getElementById('videoId').value;
+      const views = document.getElementById('views').value;
+      const duration = document.getElementById('duration').value;
+      
+      // Get selected platforms
+      const selectedPlatforms = [];
+      document.querySelectorAll('.platform-option.selected').forEach(option => {
+        selectedPlatforms.push(option.dataset.platform);
+      });
+      
+      // API request data
+      const requestData = {
+        video_id: parseInt(videoId),
+        views: parseInt(views),
+        duration: parseInt(duration),
+        platforms: selectedPlatforms
+      };
+      
+      // Make API request
+      fetch('/monetization/api/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData)
+      })
+      .then(response => response.json())
+      .then(data => {
+        // Hide loading indicator
+        loadingIndicator.style.display = 'none';
+        previewResults.style.display = 'block';
+        applyMonetizationCard.style.display = 'block';
+        
+        // Update preview results
+        updatePreviewResults(data);
+      })
+      .catch(error => {
+        console.error('Error generating preview:', error);
+        loadingIndicator.style.display = 'none';
+        alert('An error occurred while generating the preview. Please try again.');
+      });
+    }
+    
+    // Update preview results
+    function updatePreviewResults(data) {
+      // Update revenue displays
+      document.getElementById('dailyRevenue').textContent = `$${data.total.estimated_daily_revenue.toFixed(2)}`;
+      document.getElementById('monthlyRevenue').textContent = `$${data.total.estimated_monthly_revenue.toFixed(2)}`;
+      document.getElementById('annualRevenue').textContent = `$${data.total.estimated_annual_revenue.toFixed(2)}`;
+      
+      // Generate platform metrics HTML
+      let metricsHTML = '<h4 class="mb-3">Platform Breakdown</h4>';
+      
+      data.estimates.forEach(estimate => {
+        metricsHTML += `
+          <div class="metrics-card mb-3">
+            <div class="platform-header">
+              <div class="platform-icon">${estimate.platform[0].toUpperCase()}</div>
+              <h5>${estimate.platform_name}</h5>
+            </div>
+            
+            <div class="metric-row">
+              <div class="metric-label">Monthly Revenue</div>
+              <div class="metric-value">$${estimate.estimated_monthly_revenue.toFixed(2)}</div>
+            </div>
+            
+            <div class="metric-row">
+              <div class="metric-label">Daily Revenue</div>
+              <div class="metric-value">$${estimate.estimated_daily_revenue.toFixed(2)}</div>
+            </div>
+        `;
+        
+        if (estimate.platform === 'amazon') {
+          metricsHTML += `
+            <div class="metric-row">
+              <div class="metric-label">Estimated Clicks</div>
+              <div class="metric-value">${estimate.estimated_clicks.toLocaleString()}</div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-label">Estimated Conversions</div>
+              <div class="metric-value">${estimate.estimated_conversions.toLocaleString()}</div>
+            </div>
+          `;
+        } else {
+          metricsHTML += `
+            <div class="metric-row">
+              <div class="metric-label">Ad Impressions</div>
+              <div class="metric-value">${estimate.ad_impressions.toLocaleString()}</div>
+            </div>
+          `;
+        }
+        
+        metricsHTML += '</div>';
+      });
+      
+      document.getElementById('platformMetrics').innerHTML = metricsHTML;
+      
+      // Generate chart
+      createRevenueChart(data.chart_data);
+    }
+    
+    // Create revenue chart
+    function createRevenueChart(chartData) {
+      const ctx = document.getElementById('revenueChart').getContext('2d');
+      
+      // Destroy existing chart if it exists
+      if (revenueChart) {
+        revenueChart.destroy();
+      }
+      
+      // Create new chart
+      revenueChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: chartData.platforms,
+          datasets: [{
+            label: 'Monthly Revenue ($)',
+            data: chartData.monthly_revenue,
+            backgroundColor: chartData.colors.slice(0, chartData.platforms.length),
+            borderColor: chartData.colors.slice(0, chartData.platforms.length),
+            borderWidth: 1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  return `$${context.raw.toFixed(2)}`;
+                }
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: function(value) {
+                  return '$' + value.toFixed(2);
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+    
+    // Apply monetization settings
+    function applyMonetization() {
+      const videoId = document.getElementById('videoId').value;
+      const selectedPlatforms = [];
+      
+      document.querySelectorAll('.platform-option.selected').forEach(option => {
+        selectedPlatforms.push(option.dataset.platform);
+      });
+      
+      // Determine primary platform (highest revenue)
+      const primaryPlatform = selectedPlatforms[0];
+      
+      // Prepare request data
+      const requestData = {
+        video_id: parseInt(videoId),
+        monetization_type: selectedPlatforms.length > 1 ? 'both' : 'default',
+        is_active: true,
+        platforms: selectedPlatforms,
+        primary_platform: primaryPlatform
+      };
+      
+      // Confirm with user
+      if (!confirm('Are you sure you want to apply these monetization settings to this video?')) {
+        return;
+      }
+      
+      // Show loading
+      applyMonetizationButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Applying...';
+      applyMonetizationButton.disabled = true;
+      
+      // Make API request to apply monetization
+      fetch(`/api/videos/${videoId}/monetize`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData)
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          alert('Monetization settings applied successfully!');
+          // Redirect to video page or reload
+          window.location.reload();
+        } else {
+          alert('Error applying monetization settings: ' + (data.error || 'Unknown error'));
+          applyMonetizationButton.innerHTML = '<i class="fas fa-check"></i> Apply Monetization';
+          applyMonetizationButton.disabled = false;
+        }
+      })
+      .catch(error => {
+        console.error('Error applying monetization:', error);
+        alert('An error occurred while applying monetization settings. Please try again.');
+        applyMonetizationButton.innerHTML = '<i class="fas fa-check"></i> Apply Monetization';
+        applyMonetizationButton.disabled = false;
+      });
+    }
+    
+    // Download report as JSON
+    function downloadReport() {
+      // Get form data
+      const videoId = document.getElementById('videoId').value;
+      const views = document.getElementById('views').value;
+      const duration = document.getElementById('duration').value;
+      
+      // Get selected platforms
+      const selectedPlatforms = [];
+      document.querySelectorAll('.platform-option.selected').forEach(option => {
+        selectedPlatforms.push(option.dataset.platform);
+      });
+      
+      // API request data
+      const requestData = {
+        video_id: parseInt(videoId),
+        views: parseInt(views),
+        duration: parseInt(duration),
+        platforms: selectedPlatforms
+      };
+      
+      // Make API request
+      fetch('/monetization/api/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData)
+      })
+      .then(response => response.json())
+      .then(data => {
+        // Create downloadable JSON file
+        const jsonString = JSON.stringify(data, null, 2);
+        const blob = new Blob([jsonString], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        
+        // Create download link
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `monetization_preview_video_${videoId}_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        
+        // Clean up
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      })
+      .catch(error => {
+        console.error('Error downloading report:', error);
+        alert('An error occurred while downloading the report. Please try again.');
+      });
+    }
+  });
+</script>
+{% endblock %}

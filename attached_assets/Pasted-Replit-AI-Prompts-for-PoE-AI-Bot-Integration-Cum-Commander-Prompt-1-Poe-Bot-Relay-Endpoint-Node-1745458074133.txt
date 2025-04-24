@@ -1,0 +1,65 @@
+Replit AI Prompts for PoE AI Bot Integration (Cum Commander)
+
+Prompt 1: Poe Bot Relay Endpoint (Node.js)
+
+> “In the /server folder, create an Express POST endpoint /api/poe-chat that receives {prompt, persona} and relays it to the Poe bot using Poe’s internal API (simulate it for now with placeholder logic). Return AI-generated response back to the frontend.”
+
+
+
+
+---
+
+Prompt 2: Poe Prompt Selection UI (React)
+
+> “In /client/src/App.jsx, build a dropdown menu to select from different PoE bot personas: DirtyTalkGPT, SubDomBot, AI Girlfriend, CumCommander Pro. Once selected, send prompt input to /api/poe-chat and display the returned bot response below. Use styled chat bubbles for UI.”
+
+
+
+
+---
+
+Prompt 3: Poe Bot Persona Definitions (backend)
+
+> “Add a persona library in the backend where each Poe bot persona is defined with:
+
+
+
+{
+  name: 'CumCommander Pro',
+  style: 'Aggressive, kinky, AI domme persona',
+  systemPrompt: 'You are a dirty-talking AI domme trained to tease, degrade, and please users...'
+}
+
+Return the appropriate systemPrompt with the user’s message to simulate Poe's persona behavior.”
+
+
+---
+
+Prompt 4: Poe + Stripe Combo Unlock
+
+> “Create logic in /api/poe-chat to check if user is premium (using a mock database or local memory), and only allow access to certain personas (e.g., CumCommander Pro) if premium. Include message: ‘Unlock Premium to use this exclusive bot’ if blocked.”
+
+
+
+
+---
+
+Prompt 5: Poe Response Streaming (Optional Bonus)
+
+> “Upgrade /api/poe-chat to stream the AI response character-by-character like Poe does. Use Node.js streams or socket.io for live feedback. Frontend should display text as it comes in for realism.”
+
+
+
+
+---
+
+Prompt 6: Poe Prompt Pack Downloader
+
+> “Create a new route /api/poe/prompts/:persona that returns 10 pre-written sexy prompts optimized for that persona. Format: JSON array of {title, prompt}. Build a frontend dropdown to download and autofill prompt field with one of them.”
+
+
+
+
+---
+
+These prompts will guide Replit AI to wire Poe-style prompt logic into a usable frontend, with persona-based generation, Stripe gating, and prompt packs. 

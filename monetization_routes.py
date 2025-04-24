@@ -448,3 +448,76 @@ def get_revenue_metrics():
     except Exception as e:
         logger.error(f"Error getting revenue metrics: {e}")
         return jsonify({"error": "Unable to get revenue metrics"}), 500
+
+@monetization.route('/api/preview', methods=['POST'])
+def preview_monetization():
+    """Generate a monetization preview for a video"""
+    try:
+        # Import the monetization preview utility
+        from utils.monetization_preview import generate_monetization_preview, generate_chart_data
+        
+        # Get request data
+        data = request.json
+        if not data:
+            return jsonify({"error": "No data provided"}), 400
+            
+        # Validate required fields
+        required_fields = ['video_id', 'views', 'duration']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({"error": f"Missing required field: {field}"}), 400
+                
+        # Extract parameters
+        video_id = data['video_id']
+        views = int(data['views'])
+        duration = int(data['duration'])
+        category_id = data.get('category_id')
+        platforms = data.get('platforms', ['streamtape', 'amazon', 'doodstream', 'adsense'])
+        country_distribution = data.get('country_distribution')
+        
+        # Generate monetization preview
+        preview = generate_monetization_preview(
+            video_id=video_id,
+            views=views,
+            duration_seconds=duration,
+            category_id=category_id,
+            country_distribution=country_distribution,
+            platforms=platforms
+        )
+        
+        # Generate chart data
+        chart_data = generate_chart_data(preview)
+        
+        # Add chart data to the response
+        preview['chart_data'] = chart_data
+        
+        return jsonify(preview)
+        
+    except Exception as e:
+        logger.error(f"Error generating monetization preview: {e}")
+        return jsonify({"error": "Unable to generate monetization preview"}), 500
+        
+@monetization.route('/preview/<int:video_id>')
+def monetization_preview_page(video_id):
+    """Monetization preview page for a specific video"""
+    try:
+        # Get the video
+        video = db.session.query(Video).filter_by(id=video_id).first()
+        if not video:
+            flash("Video not found", "error")
+            return redirect(url_for('monetization.index'))
+            
+        # Get monetization platforms
+        platforms = db.session.query(MonetizationPlatform).filter_by(is_active=True).all()
+        
+        return render_template(
+            'monetization/preview.html',
+            title="Monetization Preview",
+            video=video,
+            platforms=platforms
+        )
+        
+    except Exception as e:
+        logger.error(f"Error loading monetization preview page: {e}")
+        flash("Error loading monetization preview", "error")
+        return redirect(url_for('monetization.index'))

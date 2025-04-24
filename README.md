@@ -2,109 +2,85 @@
 
 VibeStream is a comprehensive video content aggregation and monetization platform leveraging advanced technologies to enhance user discovery, engagement, and content performance.
 
-## Features
+## Running the EPorner API Test Application
 
-- **Content Management**: Easily upload, process, and manage video content
-- **Monetization Tools**: Multiple options for content monetization
-- **Social Media Integration**: Auto-posting to popular social media platforms
-- **Email Marketing**: Create drip campaigns for subscriber engagement
-- **Advanced Analytics**: Track video performance and audience insights
-- **AI-powered Enhancement**: Auto-generated captions and metadata enhancement
-- **Geo-targeted Content**: Optimize content delivery based on location
+Due to Replit's timeout constraints with the full application, we've created several lightweight test applications specifically for testing the EPorner API integration:
 
-## Architecture
+### Option 1: Using Direct Server
 
-VibeStream is built using a microservices architecture with the following components:
+The simplest way to run the EPorner API test application is using the direct server script:
 
-### Frontend
-- React.js with TypeScript for type safety
-- Next.js for server-side rendering
-- TailwindCSS for styling
-- VideoJS for video playback
-
-### Backend
-- Python Flask for the API server
-- PostgreSQL for relational data storage
-- Redis for caching and analytics
-- Celery for background task processing
-
-### AI Components
-- OpenAI integration for captions and metadata enhancement
-- Custom recommendation engine for content discovery
-
-### Deployment
-- Docker containers for service isolation
-- Kubernetes for orchestration
-- CI/CD pipeline for automated deployments
-
-## Getting Started
-
-### Prerequisites
-- Python 3.10+
-- Node.js 18+
-- PostgreSQL 13+
-- Redis 6+
-
-### Installation
-
-1. Clone the repository
-```
-git clone https://github.com/yourusername/vibestream.git
-cd vibestream
+```bash
+python direct_server.py
 ```
 
-2. Install Python dependencies
-```
-pip install -r requirements.txt
-```
+This will start a minimal Flask application with EPorner API routes at http://0.0.0.0:5000
 
-3. Set up the database
-```
-python create_tables.py
-```
+### Option 2: Using Gunicorn Directly
 
-4. Start the application
-```
-python run.py
+You can also run the minimal application directly with Gunicorn:
+
+```bash
+gunicorn --bind 0.0.0.0:5000 --reuse-port minimal_app:app
 ```
 
-5. Visit `http://localhost:5000` in your browser
+### Option 3: Ultra-Lightweight Test App
 
-## API Reference
+For an even more minimal application, you can use:
 
-The VibeStream API provides endpoints for:
+```bash
+gunicorn --bind 0.0.0.0:5000 --reuse-port eporner_test_app:app
+```
 
-- Video management
-- User authentication
+## Testing the API
+
+Once the server is running, you can test the API using one of these methods:
+
+1. **Web Interface**: Visit http://0.0.0.0:5000 in your browser to use the web interface (if using minimal_app.py).
+
+2. **API Endpoints**: Make direct requests to the API endpoints:
+   - Search: `/api/eporner/search?q=nature&page=1&per_page=5`
+   - Trending: `/api/eporner/trending?page=1&per_page=5`
+   - Categories: `/api/eporner/categories`
+   - Videos by Category: `/api/eporner/categories/<category>?page=1&per_page=5`
+   - Video Details: `/api/eporner/video/<video_id>`
+
+3. **Test Script**: Run the test script to test all API endpoints:
+   ```bash
+   python test_eporner_api.py
+   ```
+
+4. **Example Script**: Run the example script to see how to use the API programmatically:
+   ```bash
+   python examples/eporner_integration_example.py
+   ```
+
+## Documentation
+
+Detailed documentation about the EPorner API integration is available in:
+
+```
+docs/EPORNER_INTEGRATION.md
+```
+
+## API Keys
+
+To test the video import functionality, you need to set the following environment variables:
+
+- `STREAMTAPE_LOGIN`: Your StreamTape login
+- `STREAMTAPE_KEY`: Your StreamTape API key
+- `DOODSTREAM_API_KEY`: Your DoodStream API key
+
+## Full Application
+
+The full VibeStream application includes many more features beyond the EPorner API integration, including:
+
+- Social media auto-posting
+- Email marketing with drip campaigns
 - Content monetization
-- Analytics reporting
-- Social media integration
+- User management
+- Video processing
+- Analytics
+- and more...
 
-For detailed API documentation, see the [API Reference](docs/api.md).
-
-## Environment Variables
-
-VibeStream requires the following environment variables:
-
-```
-DATABASE_URL=postgresql://user:password@localhost/vibestream
-REDIS_URL=redis://localhost:6379/0
-SECRET_KEY=your_secret_key
-STREAMTAPE_LOGIN=your_streamtape_login
-STREAMTAPE_KEY=your_streamtape_key
-SENDGRID_API_KEY=your_sendgrid_key
-OPENAI_API_KEY=your_openai_key
-```
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- Thanks to all the open-source libraries that made this project possible
-- Special thanks to the beta testers who provided valuable feedback
+Due to Replit's timeout constraints, the full application cannot be easily started in this environment. The lightweight test applications are provided to demonstrate and test specific functionality.

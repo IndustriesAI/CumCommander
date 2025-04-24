@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 from .collectors.redtube_collector import RedtubeCollector
 from .collectors.streamtape_service import StreamtapeService
 from .collectors.doodstream_service import DoodstreamService
+from .collectors.eporner_collector import create_eporner_collector
 
 # Import models
 from .models.content import VideoContent, HostingProvider, HostedVideo
@@ -42,6 +43,7 @@ class CruxManager:
         
         # Initialize collectors and service providers
         self.redtube = RedtubeCollector(config)
+        self.eporner = create_eporner_collector(config)
         self.streamtape = StreamtapeService(config)
         self.doodstream = DoodstreamService(config)
         
@@ -66,8 +68,20 @@ class CruxManager:
         Returns:
             list: List of VideoContent objects
         """
-        if source.lower() == 'redtube':
+        source = source.lower()
+        if source == 'redtube':
             return self.redtube.search_videos(query, category, tags, page, limit)
+        elif source == 'eporner':
+            # EPorner has different parameters, so we adapt them
+            order = 'top-weekly'  # Default order
+            results = self.eporner.search_videos(
+                query=query,
+                page=page,
+                per_page=limit,
+                order=order
+            )
+            # Convert to VideoContent objects (would need proper implementation)
+            return results.get('videos', [])
         else:
             logger.error(f"Unsupported content source: {source}")
             return []
@@ -83,8 +97,54 @@ class CruxManager:
         Returns:
             VideoContent: Content object or None if not found
         """
-        if source.lower() == 'redtube':
+        source = source.lower()
+        if source == 'redtube':
             return self.redtube.get_video_by_id(content_id)
+        elif source == 'eporner':
+            # Get video details from EPorner
+            video_data = self.eporner.get_video_by_id(content_id)
+            if not video_data:
+                logger.error(f"Failed to get video from EPorner with ID: {content_id}")
+                return None
+            
+            # Convert to VideoContent object
+            try:
+                # Create a proper VideoContent object from the data
+                from .models.content import VideoMetadata, VideoSource
+                
+                # Extract basic metadata
+                metadata = VideoMetadata(
+                    title=video_data.get('title', 'Unknown'),
+                    description=video_data.get('description', ''),
+                    duration=int(video_data.get('length_sec', 0)),
+                    tags=video_data.get('tags', []),
+                    categories=video_data.get('categories', []),
+                    thumbnail_url=video_data.get('default_thumb', {}).get('src', ''),
+                    thumbnail_urls=[thumb.get('src', '') for thumb in video_data.get('thumbs', [])],
+                    date_added=video_data.get('added', None)
+                )
+                
+                # Create source information
+                source = VideoSource(
+                    source_id=content_id,
+                    source_url=video_data.get('url', ''),
+                    source_type='eporner',
+                    embed_url=video_data.get('embed_url', '')
+                )
+                
+                # Create and return the VideoContent object
+                return VideoContent(
+                    id=content_id,
+                    metadata=metadata,
+                    source=source,
+                    hosting_providers=[],
+                    processing_status="ready",
+                    created_at=None,
+                    updated_at=None
+                )
+            except Exception as e:
+                logger.error(f"Error converting EPorner data to VideoContent: {e}")
+                return None
         else:
             logger.error(f"Unsupported content source: {source}")
             return None
@@ -101,9 +161,27 @@ class CruxManager:
         """
         parsed_url = urlparse(url)
         domain = parsed_url.netloc.lower()
+        path = parsed_url.path
         
         if 'redtube.com' in domain:
             return self.redtube.get_video_by_url(url)
+        elif 'eporner.com' in domain:
+            # Try to extract the video ID from the URL
+            # EPorner URLs might look like https://www.eporner.com/video-abc123/title-of-video/
+            video_id = None
+            
+            if path.startswith('/video-'):
+                # Extract ID from path like /video-abc123/title/
+                parts = path.split('/')
+                if len(parts) > 1 and parts[1].startswith('video-'):
+                    video_id = parts[1][6:]  # Remove 'video-' prefix
+            
+            if not video_id:
+                logger.error(f"Could not extract EPorner video ID from URL: {url}")
+                return None
+                
+            # Get the video with the extracted ID
+            return self.get_content_by_id(video_id, source='eporner')
         else:
             logger.error(f"Unsupported URL domain: {domain}")
             return None
@@ -118,8 +196,18 @@ class CruxManager:
         Returns:
             list: List of category dictionaries
         """
-        if source.lower() == 'redtube':
+        source = source.lower()
+        if source == 'redtube':
             return self.redtube.get_categories()
+        elif source == 'eporner':
+            # Get categories from EPorner
+            categories_data = self.eporner.get_available_categories()
+            if not categories_data or not categories_data.get('categories'):
+                logger.error("Failed to get categories from EPorner")
+                return []
+                
+            # Return the categories list
+            return categories_data.get('categories', [])
         else:
             logger.error(f"Unsupported content source: {source}")
             return []
