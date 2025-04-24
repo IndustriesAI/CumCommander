@@ -6,26 +6,54 @@ services:
       context: .
       dockerfile: docker/Dockerfile.api
     ports:
-      - "8000:8000"
+      - "5000:5000"
     volumes:
-      - .:/app
-      - /app/node_modules
+      - ./uploads:/app/uploads
+      - ./crux/data:/app/crux/data
+      - ./crux/logs:/app/crux/logs
+      - ./crux/temp:/app/crux/temp
     env_file:
       - .env
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER}:${PGPASSWORD}@db:5432/${PGDATABASE}
+      - REDIS_URL=redis://redis:6379/0
     depends_on:
       - db
       - redis
-    command: uvicorn asgi:app --host 0.0.0.0 --port 8000 --reload
+    command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 120 main:app
 
-  worker:
+  crux_worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.crux
+    volumes:
+      - ./uploads:/app/uploads
+      - ./crux/data:/app/crux/data
+      - ./crux/logs:/app/crux/logs
+      - ./crux/temp:/app/crux/temp
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER}:${PGPASSWORD}@db:5432/${PGDATABASE}
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+
+  celery_worker:
     build:
       context: .
       dockerfile: docker/Dockerfile.api
     volumes:
-      - .:/app
-      - /app/node_modules
+      - ./uploads:/app/uploads
+      - ./crux/data:/app/crux/data 
+      - ./crux/logs:/app/crux/logs
+      - ./crux/temp:/app/crux/temp
     env_file:
       - .env
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER}:${PGPASSWORD}@db:5432/${PGDATABASE}
+      - REDIS_URL=redis://redis:6379/0
     depends_on:
       - db
       - redis
@@ -37,33 +65,30 @@ services:
       dockerfile: docker/Dockerfile.api
     ports:
       - "5555:5555"
-    depends_on:
-      - redis
-      - worker
-    command: celery -A tasks.celery_app flower --port=5555
-
-  crux:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.crux
-    volumes:
-      - ./crux:/app
     env_file:
       - .env
+    environment:
+      - REDIS_URL=redis://redis:6379/0
     depends_on:
-      - db
       - redis
+      - celery_worker
+    command: celery -A tasks.celery_app flower --port=5555
 
   db:
     image: postgres:14-alpine
     ports:
       - "5432:5432"
     environment:
-      - POSTGRES_USER=${DB_USER:-postgres}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
-      - POSTGRES_DB=${DB_NAME:-vibestream}
+      - POSTGRES_USER=${PGUSER:-postgres}
+      - POSTGRES_PASSWORD=${PGPASSWORD:-postgres}
+      - POSTGRES_DB=${PGDATABASE:-vibestream}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:6-alpine
@@ -71,6 +96,11 @@ services:
       - "6379:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   frontend:
     build:
@@ -78,14 +108,12 @@ services:
       dockerfile: docker/Dockerfile.frontend
     ports:
       - "3000:3000"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
     env_file:
       - .env
+    environment:
+      - NEXT_PUBLIC_API_URL=http://api:5000
     depends_on:
       - api
-    command: npm run dev
 
 volumes:
   postgres_data:

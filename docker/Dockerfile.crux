@@ -6,8 +6,12 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
+    ffmpeg \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# Create necessary directories
+RUN mkdir -p /app/crux/data /app/crux/logs /app/crux/temp
 
 # Copy requirements file
 COPY crux/requirements.txt .
@@ -16,7 +20,12 @@ COPY crux/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
-COPY crux/ .
+COPY crux/ crux/
+COPY models/ models/
+
+# Set environment variables
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app
 
 # Command to run the application
-CMD ["python", "worker.py"]
+CMD ["python", "crux/worker.py"]

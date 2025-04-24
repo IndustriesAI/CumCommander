@@ -1,401 +1,356 @@
 """
-VibeStream - DoodStream Integration Service
-Handles video uploads to DoodStream and retrieves monetized links
+VibeStream - DoodStream Service
+This module handles uploading and accessing videos on DoodStream
 """
 import os
-import requests
 import logging
-import json
+import requests
 import time
-from urllib.parse import urlencode
+import json
+from typing import Dict, Any, Optional, List
+from urllib.parse import urljoin
+from ..models.content import HostingProvider, HostedVideo
 
 logger = logging.getLogger(__name__)
 
-class DoodStreamService:
-    """Service for interacting with DoodStream API for video uploads and monetization"""
+class DoodstreamService:
+    """Service for uploading and processing videos on DoodStream"""
     
-    def __init__(self, api_key=None):
+    def __init__(self, config=None):
         """
-        Initialize the DoodStream service
+        Initialize DoodStream service
         
         Args:
-            api_key: DoodStream API key (optional, falls back to env var)
+            config (dict, optional): Configuration with DoodStream credentials
         """
-        self.api_key = api_key or os.environ.get('DOODSTREAM_API_KEY')
-        self.base_url = 'https://doodapi.com/api'
+        self.config = config or {}
+        self.api_key = self.config.get('DOODSTREAM_API_KEY', os.environ.get('DOODSTREAM_API_KEY', ''))
+        self.base_url = "https://doodapi.com/api"
+        self.request_delay = int(self.config.get('REQUEST_DELAY', 2))
         
         if not self.api_key:
-            logger.warning("DoodStream API key not provided")
-    
-    def upload_video(self, file_path, folder_id=None):
+            logger.warning("DoodStream API key not configured. Some features will be unavailable.")
+            
+    def _make_request(self, endpoint, params=None, method='get', files=None, data=None, timeout=30):
+        """
+        Make a request to the DoodStream API with rate limiting
+        
+        Args:
+            endpoint (str): API endpoint
+            params (dict, optional): Query parameters
+            method (str, optional): HTTP method. Defaults to 'get'.
+            files (dict, optional): Files to upload. Defaults to None.
+            data (dict, optional): Form data. Defaults to None.
+            timeout (int, optional): Request timeout in seconds. Defaults to 30.
+            
+        Returns:
+            dict: Response data or None on error
+        """
+        params = params or {}
+        params['key'] = self.api_key
+        
+        url = urljoin(self.base_url, endpoint)
+        
+        try:
+            # Rate limiting
+            time.sleep(self.request_delay)
+            
+            if method.lower() == 'get':
+                response = requests.get(url, params=params, timeout=timeout)
+            elif method.lower() == 'post':
+                response = requests.post(url, params=params, files=files, data=data, timeout=timeout)
+            else:
+                logger.error(f"Unsupported HTTP method: {method}")
+                return None
+                
+            response.raise_for_status()
+            response_data = response.json()
+            
+            if response_data.get('status') != 200 and response_data.get('msg') != 'OK':
+                logger.error(f"DoodStream API error: {response_data.get('msg', 'Unknown error')}")
+                return None
+                
+            return response_data
+            
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error making request to DoodStream API: {e}")
+            return None
+        except json.JSONDecodeError:
+            logger.error("Error decoding JSON response from DoodStream API")
+            return None
+            
+    def account_info(self) -> Optional[Dict[str, Any]]:
+        """
+        Get account information
+        
+        Returns:
+            dict: Account information or None on error
+        """
+        endpoint = "/account/info"
+        result = self._make_request(endpoint)
+        
+        if not result or result.get('status') != 200:
+            logger.error("Failed to get account information from DoodStream")
+            return None
+            
+        return result['result']
+        
+    def upload_file(self, file_path: str) -> Optional[Dict[str, Any]]:
         """
         Upload a video file to DoodStream
         
         Args:
-            file_path: Path to the local video file
-            folder_id: Optional DoodStream folder ID
+            file_path (str): Path to the video file
             
         Returns:
-            dict: Response with upload status and video info
+            dict: Upload details or None on error
         """
-        if not self.api_key:
-            return {"error": "API key not available"}
+        # Get upload server
+        endpoint = "/upload/server"
+        server_result = self._make_request(endpoint)
+        
+        if not server_result or server_result.get('status') != 200:
+            logger.error("Failed to get upload server from DoodStream")
+            return None
             
-        if not os.path.exists(file_path):
-            return {"error": f"File not found: {file_path}"}
+        upload_url = server_result['result'].get('uploadServer', '')
+        if not upload_url:
+            logger.error("Invalid upload server from DoodStream")
+            return None
             
+        # Prepare for upload
         try:
-            # Get upload URL
-            url = f"{self.base_url}/upload/server"
-            params = {"api_key": self.api_key}
-            
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Failed to get upload URL: {response.status_code}"}
+            with open(file_path, 'rb') as f:
+                files = {'file': f}
                 
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
+                logger.info(f"Uploading file to DoodStream: {file_path}")
                 
-            upload_url = data.get("result")
-            if not upload_url:
-                return {"error": "No upload URL received"}
-                
-            # Prepare upload request
-            upload_params = {"api_key": self.api_key}
-            
-            if folder_id:
-                upload_params["fld_id"] = folder_id
-                
-            # Upload the file
-            with open(file_path, 'rb') as file:
-                files = {'file': (os.path.basename(file_path), file)}
-                upload_response = requests.post(
-                    upload_url,
-                    data=upload_params,
-                    files=files
-                )
-                
-            if not upload_response.ok:
-                return {"error": f"Upload failed: {upload_response.status_code}"}
-                
-            result = upload_response.json()
-            if result.get("status") != 200:
-                return {"error": f"Upload error: {result.get('msg', 'Unknown error')}"}
-                
-            file_code = result.get("result", {}).get("filecode")
-            if not file_code:
-                return {"error": "No file code received"}
-                
-            # Return file info
-            return {
-                "success": True,
-                "file_code": file_code,
-                "download_url": result.get("result", {}).get("download_url", ""),
-                "protected_embed": result.get("result", {}).get("protected_embed", ""),
-                "splash_img": result.get("result", {}).get("splash_img", ""),
-                "size": result.get("result", {}).get("size", "")
-            }
-            
+                try:
+                    # Upload to the server
+                    upload_response = requests.post(
+                        upload_url, 
+                        files=files, 
+                        data={'api_key': self.api_key},
+                        timeout=600
+                    )
+                    upload_response.raise_for_status()
+                    upload_data = upload_response.json()
+                    
+                    if upload_data.get('status') != 200 and upload_data.get('msg') != 'OK':
+                        logger.error(f"DoodStream upload error: {upload_data.get('msg', 'Unknown error')}")
+                        return None
+                        
+                    logger.info(f"File uploaded successfully to DoodStream: {file_path}")
+                    
+                    # Return the result with file details
+                    return upload_data.get('result', {})
+                    
+                except requests.exceptions.RequestException as e:
+                    logger.error(f"Error uploading file to DoodStream: {e}")
+                    return None
+                except json.JSONDecodeError:
+                    logger.error("Error decoding JSON response from DoodStream upload")
+                    return None
         except Exception as e:
-            logger.error(f"Error uploading video to DoodStream: {str(e)}")
-            return {"error": str(e)}
-    
-    def upload_from_url(self, video_url, folder_id=None, title=None):
+            logger.error(f"Error preparing DoodStream upload: {e}")
+            return None
+            
+    def upload_from_url(self, url: str) -> Optional[Dict[str, Any]]:
         """
-        Upload a video to DoodStream from a remote URL
+        Upload a video from a direct URL to DoodStream
         
         Args:
-            video_url: URL of the video to upload
-            folder_id: Optional DoodStream folder ID
-            title: Optional title for the video
+            url (str): Direct URL to the video file
             
         Returns:
-            dict: Response with upload status and video info
+            dict: Upload details or None on error
         """
-        if not self.api_key:
-            return {"error": "API key not available"}
+        endpoint = "/upload/url"
+        params = {
+            'url': url
+        }
+        
+        result = self._make_request(endpoint, params)
+        
+        if not result or result.get('status') != 200:
+            logger.error(f"Failed to add remote upload from URL: {url}")
+            return None
             
-        try:
-            # Request remote upload
-            url = f"{self.base_url}/upload/url"
-            params = {
-                "api_key": self.api_key,
-                "url": video_url
-            }
-            
-            if folder_id:
-                params["fld_id"] = folder_id
-                
-            if title:
-                params["title"] = title
-                
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Remote upload request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            # Get the file code(s)
-            file_codes = []
-            if "result" in data and isinstance(data["result"], dict):
-                for file_code, file_data in data["result"].items():
-                    file_codes.append(file_code)
-            
-            if not file_codes:
-                return {"error": "No file codes received"}
-                
-            # Return information about the first file
-            return {
-                "success": True,
-                "message": "Remote upload initiated",
-                "file_codes": file_codes,
-                "status": "processing",
-                "url": video_url
-            }
-            
-        except Exception as e:
-            logger.error(f"Error initiating remote upload to DoodStream: {str(e)}")
-            return {"error": str(e)}
-    
-    def check_upload_status(self, file_code):
+        return result['result']
+        
+    def get_file_info(self, file_code: str) -> Optional[Dict[str, Any]]:
         """
-        Check the status of a file upload
+        Get information about a file on DoodStream
         
         Args:
-            file_code: DoodStream file code
+            file_code (str): DoodStream file code
             
         Returns:
-            dict: Status of the file upload
+            dict: File information or None on error
         """
-        if not self.api_key:
-            return {"error": "API key not available"}
+        endpoint = "/file/info"
+        params = {
+            'file_code': file_code
+        }
+        
+        result = self._make_request(endpoint, params)
+        
+        if not result or result.get('status') != 200:
+            logger.error(f"Failed to get file info for code: {file_code}")
+            return None
             
-        try:
-            # Check file status
-            url = f"{self.base_url}/file/info"
-            params = {
-                "api_key": self.api_key,
-                "file_code": file_code
-            }
-            
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Status check failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            result = data.get("result", {})
-            if not result or not isinstance(result, list) or len(result) == 0:
-                return {"error": "No file information received"}
-                
-            file_info = result[0]
-            
-            # Format for our use
-            status_info = {
-                "file_code": file_code,
-                "status": file_info.get("status"),
-                "title": file_info.get("title", ""),
-                "length": file_info.get("length", ""),
-                "size": file_info.get("size", ""),
-                "created": file_info.get("uploaded", ""),
-                "views": file_info.get("views", 0),
-                "last_view": file_info.get("last_view", ""),
-                "download_url": file_info.get("download_url", ""),
-                "protected_embed": file_info.get("protected_embed", ""),
-                "splash_img": file_info.get("splash_img", ""),
-                "single_img": file_info.get("single_img", "")
-            }
-            
-            return status_info
-            
-        except Exception as e:
-            logger.error(f"Error checking DoodStream file status: {str(e)}")
-            return {"error": str(e)}
-    
-    def get_all_files(self, page=1, per_page=100):
+        return result['result'].get(file_code, {})
+        
+    def get_direct_link(self, file_code: str) -> Optional[str]:
         """
-        Get list of all files in account
+        Get direct download link for a file
         
         Args:
-            page: Page number (default: 1)
-            per_page: Results per page (default: 100, max 100)
+            file_code (str): DoodStream file code
             
         Returns:
-            dict: List of files
+            str: Direct download URL or None on error
         """
-        if not self.api_key:
-            return {"error": "API key not available"}
+        endpoint = "/file/direct_link"
+        params = {
+            'file_code': file_code
+        }
+        
+        result = self._make_request(endpoint, params)
+        
+        if not result or result.get('status') != 200:
+            logger.error(f"Failed to get direct link for code: {file_code}")
+            return None
             
-        try:
-            url = f"{self.base_url}/file/list"
-            params = {
-                "api_key": self.api_key,
-                "page": page,
-                "per_page": per_page
-            }
+        # DoodStream returns a list of direct links in different qualities
+        direct_links = result.get('result', [])
+        if not direct_links:
+            return None
             
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"List request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            result = data.get("result", {})
-            
-            return {
-                "success": True,
-                "files": result.get("files", []),
-                "count": result.get("total_count", 0),
-                "page": page,
-                "total_pages": (result.get("total_count", 0) // per_page) + 1,
-                "per_page": per_page
-            }
-            
-        except Exception as e:
-            logger.error(f"Error getting DoodStream files: {str(e)}")
-            return {"error": str(e)}
-    
-    def create_direct_link(self, file_code, valid_for=24, download=False):
+        # Return the highest quality link (usually the last one)
+        return direct_links[-1].get('url')
+        
+    def delete_file(self, file_code: str) -> bool:
         """
-        Create a direct download link for a file
+        Delete a file from DoodStream
         
         Args:
-            file_code: DoodStream file code
-            valid_for: Hours the link is valid for (default: 24)
-            download: Whether link is for download or streaming (default: False - streaming)
+            file_code (str): DoodStream file code
             
         Returns:
-            dict: Direct link information
+            bool: True if successful, False otherwise
         """
-        if not self.api_key:
-            return {"error": "API key not available"}
-            
-        try:
-            url = f"{self.base_url}/file/direct"
-            params = {
-                "api_key": self.api_key,
-                "file_code": file_code,
-                "valid_until": valid_for
-            }
-            
-            if download:
-                params["download"] = 1
-                
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Direct link request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            result = data.get("result", [])
-            if not result or len(result) == 0:
-                return {"error": "No direct link received"}
-                
-            return {
-                "success": True,
-                "file_code": file_code,
-                "direct_link": result[0].get("download_url"),
-                "valid_until": result[0].get("valid_until", "")
-            }
-            
-        except Exception as e:
-            logger.error(f"Error creating DoodStream direct link: {str(e)}")
-            return {"error": str(e)}
-    
-    def get_stats(self):
-        """
-        Get account statistics
+        endpoint = "/file/remove"
+        params = {
+            'file_code': file_code
+        }
         
-        Returns:
-            dict: Account statistics
+        result = self._make_request(endpoint, params)
+        
+        if not result or result.get('status') != 200:
+            logger.error(f"Failed to delete file with code: {file_code}")
+            return False
+            
+        return True
+        
+    def create_hosted_video(self, file_code: str) -> Optional[HostedVideo]:
         """
-        if not self.api_key:
-            return {"error": "API key not available"}
-            
-        try:
-            url = f"{self.base_url}/account/stats"
-            params = {"api_key": self.api_key}
-            
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Stats request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            result = data.get("result", {})
-            
-            return {
-                "success": True,
-                "storage": {
-                    "used": result.get("storage", {}).get("used", 0),
-                    "total": result.get("storage", {}).get("total", 0),
-                    "percentage": result.get("storage", {}).get("percentage", 0)
-                },
-                "bandwidth": {
-                    "used": result.get("bandwidth", {}).get("used", 0),
-                    "total": result.get("bandwidth", {}).get("total", 0),
-                    "percentage": result.get("bandwidth", {}).get("percentage", 0)
-                },
-                "earnings": result.get("earnings", {}),
-                "files_count": result.get("files_count", 0),
-                "total_views": result.get("total_views", 0)
-            }
-            
-        except Exception as e:
-            logger.error(f"Error getting DoodStream stats: {str(e)}")
-            return {"error": str(e)}
-    
-    def get_earnings(self, date_from=None, date_to=None):
-        """
-        Get earnings for a specific date range
+        Create a HostedVideo object for a DoodStream file
         
         Args:
-            date_from: Start date (format: YYYY-MM-DD)
-            date_to: End date (format: YYYY-MM-DD)
+            file_code (str): DoodStream file code
             
         Returns:
-            dict: Earnings information
+            HostedVideo: Hosted video object or None on error
         """
-        if not self.api_key:
-            return {"error": "API key not available"}
+        # Get file info
+        file_info = self.get_file_info(file_code)
+        if not file_info:
+            return None
             
-        try:
-            url = f"{self.base_url}/earnings/list"
-            params = {"api_key": self.api_key}
+        # Get direct link
+        direct_url = self.get_direct_link(file_code)
+        
+        # Extract information from file info
+        title = file_info.get('title', '')
+        status = file_info.get('status', 'error')
+        thumbnail = file_info.get('splash_img', '')
+        
+        # Create main URL and embed URL
+        url = f"https://dood.to/d/{file_code}"
+        embed_url = f"https://dood.to/e/{file_code}"
+        
+        # Create HostedVideo object
+        return HostedVideo(
+            provider=HostingProvider.DOODSTREAM,
+            provider_id=file_code,
+            url=url,
+            embed_url=embed_url,
+            direct_url=direct_url,
+            thumbnail_url=thumbnail,
+            download_url=direct_url,
+            status="ready" if status == "1" or status == 1 else "error",
+            monetized=False
+        )
+        
+    def check_upload_status(self, file_code: str) -> str:
+        """
+        Check the status of an uploaded file
+        
+        Args:
+            file_code (str): DoodStream file code
             
-            if date_from:
-                params["date_from"] = date_from
-                
-            if date_to:
-                params["date_to"] = date_to
-                
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Earnings request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            result = data.get("result", {})
+        Returns:
+            str: Status string (pending, processing, ready, error)
+        """
+        file_info = self.get_file_info(file_code)
+        if not file_info:
+            return "error"
             
-            return {
-                "success": True,
-                "earnings": result.get("earnings", []),
-                "total": result.get("total", 0)
-            }
+        status = file_info.get('status', '')
+        
+        if status == "1" or status == 1:
+            return "ready"
+        elif status == "0" or status == 0:
+            return "processing"
+        else:
+            return "error"
             
-        except Exception as e:
-            logger.error(f"Error getting DoodStream earnings: {str(e)}")
-            return {"error": str(e)}
+    def upload_and_process(self, file_path: str) -> Optional[HostedVideo]:
+        """
+        Upload a file to DoodStream and wait for processing
+        
+        Args:
+            file_path (str): Path to the video file
+            
+        Returns:
+            HostedVideo: Hosted video object or None on error
+        """
+        # Upload the file
+        upload_result = self.upload_file(file_path)
+        if not upload_result:
+            logger.error(f"Failed to upload file: {file_path}")
+            return None
+            
+        file_code = upload_result.get('filecode')
+        if not file_code:
+            logger.error("Missing file code in upload result")
+            return None
+            
+        # Wait for file to be processed (with timeout)
+        logger.info(f"Waiting for file to be processed: {file_code}")
+        
+        max_attempts = 10
+        for attempt in range(max_attempts):
+            status = self.check_upload_status(file_code)
+            if status == "ready":
+                break
+            elif status == "error":
+                logger.error(f"Error processing file: {file_code}")
+                return None
+                
+            logger.info(f"File still processing ({attempt+1}/{max_attempts}): {file_code}")
+            time.sleep(5)  # Wait 5 seconds between checks
+            
+        # Create hosted video object
+        return self.create_hosted_video(file_code)

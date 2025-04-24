@@ -1,14 +1,40 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: app-config
+  name: vibestream-config
+  labels:
+    app: vibestream
 data:
-  database_url: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)"
-  redis_url: "redis://redis:6379/0"
+  # Database configuration
+  database_url: "postgresql://$(PGUSER):$(PGPASSWORD)@$(PGHOST):$(PGPORT)/$(PGDATABASE)"
+  db_host: "vibestream-postgres"
+  db_port: "5432"
+  db_name: "vibestream"
+  
+  # Redis configuration
+  redis_url: "redis://vibestream-redis:6379/0"
+  redis_host: "vibestream-redis"
+  redis_port: "6379"
+  
+  # Application URLs
   api_url: "https://api.vibestream.com"
   frontend_url: "https://vibestream.com"
-  postgres_db: "vibestream"
+  
+  # Site information
+  site_name: "VibeStream"
+  site_description: "Video Content Aggregation and Monetization Platform"
+  
+  # Email configuration
   email_from: "noreply@vibestream.com"
+  email_from_name: "VibeStream"
+  
+  # Content settings
   trending_videos_threshold: "1000"
   featured_videos_limit: "10"
+  
+  # API request settings
+  request_delay: "2"
+  max_videos_per_run: "10"
+  
+  # Default categories
   default_categories: "amateur,asian,blonde,brunette,ebony,latina,lesbian,milf,teen,anal"

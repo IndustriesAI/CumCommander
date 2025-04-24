@@ -1,4 +1,4 @@
 """
-Crux - Models
-Database models for the Crux framework
+VibeStream - Crux Models
+Data models for video content
 """

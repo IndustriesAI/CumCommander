@@ -1,4 +1,4 @@
 """
-Crux - Content Aggregation Framework for VibeStream
+VibeStream - Crux Framework
+Central framework for video content processing and monetization
 """
-__version__ = "1.0.0"

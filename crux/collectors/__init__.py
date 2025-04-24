@@ -1,4 +1,4 @@
 """
-Crux - Content Collectors
-Modules for collecting content from various sources
+VibeStream - Crux Collectors
+Collection modules for various content sources
 """

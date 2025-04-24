@@ -1,380 +1,394 @@
 """
-VibeStream - StreamTape Integration Service
-Handles video uploads to StreamTape and retrieves monetized links
+VibeStream - StreamTape Service
+This module handles uploading and accessing videos on StreamTape
 """
 import os
-import requests
 import logging
-import json
+import requests
 import time
-from urllib.parse import urlencode
+import json
+from typing import Dict, Any, Optional, List, Tuple
+from urllib.parse import urljoin
+from ..models.content import HostingProvider, HostedVideo
 
 logger = logging.getLogger(__name__)
 
 class StreamtapeService:
-    """Service for interacting with StreamTape API for video uploads and monetization"""
+    """Service for uploading and processing videos on StreamTape"""
     
-    def __init__(self, api_login=None, api_key=None):
+    def __init__(self, config=None):
         """
-        Initialize the StreamTape service
+        Initialize StreamTape service
         
         Args:
-            api_login: StreamTape API login (optional, falls back to env var)
-            api_key: StreamTape API key (optional, falls back to env var)
+            config (dict, optional): Configuration with StreamTape credentials
         """
-        self.api_login = api_login or os.environ.get('STREAMTAPE_LOGIN')
-        self.api_key = api_key or os.environ.get('STREAMTAPE_KEY')
-        self.base_url = 'https://api.streamtape.com'
+        self.config = config or {}
+        self.login = self.config.get('STREAMTAPE_LOGIN', os.environ.get('STREAMTAPE_LOGIN', ''))
+        self.key = self.config.get('STREAMTAPE_KEY', os.environ.get('STREAMTAPE_KEY', ''))
+        self.base_url = self.config.get('STREAMTAPE_BASE_URL', 'https://api.streamtape.com')
+        self.request_delay = int(self.config.get('REQUEST_DELAY', 2))
         
-        if not self.api_login or not self.api_key:
-            logger.warning("StreamTape API credentials not provided")
-    
-    def upload_video(self, file_path, folder=None, name=None):
+        if not self.login or not self.key:
+            logger.warning("StreamTape credentials not configured. Some features will be unavailable.")
+            
+    def _make_request(self, endpoint, params=None, method='get', files=None, data=None, timeout=30):
+        """
+        Make a request to the StreamTape API with rate limiting
+        
+        Args:
+            endpoint (str): API endpoint
+            params (dict, optional): Query parameters
+            method (str, optional): HTTP method. Defaults to 'get'.
+            files (dict, optional): Files to upload. Defaults to None.
+            data (dict, optional): Form data. Defaults to None.
+            timeout (int, optional): Request timeout in seconds. Defaults to 30.
+            
+        Returns:
+            dict: Response data or None on error
+        """
+        params = params or {}
+        params['login'] = self.login
+        params['key'] = self.key
+        
+        url = urljoin(self.base_url, endpoint)
+        
+        try:
+            # Rate limiting
+            time.sleep(self.request_delay)
+            
+            if method.lower() == 'get':
+                response = requests.get(url, params=params, timeout=timeout)
+            elif method.lower() == 'post':
+                response = requests.post(url, params=params, files=files, data=data, timeout=timeout)
+            else:
+                logger.error(f"Unsupported HTTP method: {method}")
+                return None
+                
+            response.raise_for_status()
+            response_data = response.json()
+            
+            if response_data.get('status') != 200:
+                logger.error(f"StreamTape API error: {response_data.get('msg', 'Unknown error')}")
+                return None
+                
+            return response_data
+            
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error making request to StreamTape API: {e}")
+            return None
+        except json.JSONDecodeError:
+            logger.error("Error decoding JSON response from StreamTape API")
+            return None
+            
+    def get_upload_link(self) -> Optional[str]:
+        """
+        Get a temporary upload link from StreamTape
+        
+        Returns:
+            str: Upload URL or None on error
+        """
+        endpoint = "/file/ul"
+        result = self._make_request(endpoint)
+        
+        if not result or 'result' not in result:
+            logger.error("Failed to get upload link from StreamTape")
+            return None
+            
+        return result['result'].get('url')
+        
+    def upload_file(self, file_path: str, folder_id: str = None, video_title: str = None) -> Optional[Dict[str, Any]]:
         """
         Upload a video file to StreamTape
         
         Args:
-            file_path: Path to the local video file
-            folder: Optional StreamTape folder ID
-            name: Optional name for the video
+            file_path (str): Path to the video file
+            folder_id (str, optional): StreamTape folder ID. Defaults to None.
+            video_title (str, optional): Video title. Defaults to None.
             
         Returns:
-            dict: Response with upload status and video info
+            dict: Upload details or None on error
         """
-        if not self.api_login or not self.api_key:
-            return {"error": "API credentials not available"}
+        # Get temporary upload URL
+        upload_url = self.get_upload_link()
+        if not upload_url:
+            return None
             
-        if not os.path.exists(file_path):
-            return {"error": f"File not found: {file_path}"}
-            
+        # Parse upload URL to extract endpoint and parameters
         try:
-            # Get upload URL
-            url = f"{self.base_url}/file/ul"
-            params = {
-                "login": self.api_login,
-                "key": self.api_key
-            }
+            # Extract the upload URL parameters to prepare for direct upload
+            # Upload URL is typically something like:
+            # https://uploader-XX.streamtape.com/upload?&acce1ae...
+            params = {}
             
-            if folder:
-                params["folder"] = folder
+            # Prepare files for upload
+            with open(file_path, 'rb') as f:
+                files = {'file1': f}
                 
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Failed to get upload URL: {response.status_code}"}
+                logger.info(f"Uploading file to StreamTape: {file_path}")
                 
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            upload_url = data.get("result", {}).get("url")
-            if not upload_url:
-                return {"error": "No upload URL received"}
-                
-            # Upload the file
-            files = {"file": (name or os.path.basename(file_path), open(file_path, "rb"))}
-            upload_response = requests.post(upload_url, files=files)
-            
-            if not upload_response.ok:
-                return {"error": f"Upload failed: {upload_response.status_code}"}
-                
-            # Parse upload response (usually a redirect URL with file info)
-            redirect_url = upload_response.text.strip()
-            
-            # Extract the file ID from the redirect URL
-            # Format is typically: https://streamtape.com/v/xxxxxxxxxxxx/filename.mp4
-            try:
-                file_id = redirect_url.split("/v/")[1].split("/")[0]
-            except (IndexError, AttributeError):
-                return {"error": f"Could not parse file ID from response: {redirect_url}"}
-                
-            # Get file info
-            return self.get_file_info(file_id)
-            
+                try:
+                    # Direct upload using the provided URL
+                    response = requests.post(upload_url, files=files, timeout=600)
+                    response.raise_for_status()
+                    response_data = response.json()
+                    
+                    if response_data.get('status') != 200:
+                        logger.error(f"StreamTape upload error: {response_data.get('msg', 'Unknown error')}")
+                        return None
+                        
+                    logger.info(f"File uploaded successfully to StreamTape: {file_path}")
+                    
+                    # Return the result with file details
+                    return response_data.get('result', {})
+                    
+                except requests.exceptions.RequestException as e:
+                    logger.error(f"Error uploading file to StreamTape: {e}")
+                    return None
+                except json.JSONDecodeError:
+                    logger.error("Error decoding JSON response from StreamTape upload")
+                    return None
+                    
         except Exception as e:
-            logger.error(f"Error uploading video to StreamTape: {str(e)}")
-            return {"error": str(e)}
-    
-    def upload_from_url(self, video_url, folder=None, name=None):
+            logger.error(f"Error preparing StreamTape upload: {e}")
+            return None
+            
+    def upload_from_url(self, url: str, folder_id: str = None) -> Optional[Dict[str, Any]]:
         """
-        Upload a video to StreamTape from a remote URL
+        Upload a video from a direct URL to StreamTape
         
         Args:
-            video_url: URL of the video to upload
-            folder: Optional StreamTape folder ID
-            name: Optional name for the video
+            url (str): Direct URL to the video file
+            folder_id (str, optional): StreamTape folder ID. Defaults to None.
             
         Returns:
-            dict: Response with upload status and video info
+            dict: Upload details or None on error
         """
-        if not self.api_login or not self.api_key:
-            return {"error": "API credentials not available"}
+        endpoint = "/remotedl/add"
+        params = {
+            'url': url
+        }
+        
+        if folder_id:
+            params['folder'] = folder_id
             
-        try:
-            # Request remote upload
-            url = f"{self.base_url}/remotedl/add"
-            params = {
-                "login": self.api_login,
-                "key": self.api_key,
-                "url": video_url
-            }
+        result = self._make_request(endpoint, params)
+        
+        if not result or 'result' not in result:
+            logger.error(f"Failed to add remote download from URL: {url}")
+            return None
             
-            if folder:
-                params["folder"] = folder
-            if name:
-                params["name"] = name
-                
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Remote upload request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            # Get the remote upload ID
-            remote_id = data.get("result", {}).get("id")
-            if not remote_id:
-                return {"error": "No remote upload ID received"}
-                
-            # Check status (this is just the initial status, actual upload may take time)
-            status = {
-                "success": True,
-                "message": "Remote upload initiated",
-                "remote_id": remote_id,
-                "status": "pending",
-                "url": video_url
-            }
-            
-            return status
-            
-        except Exception as e:
-            logger.error(f"Error initiating remote upload to StreamTape: {str(e)}")
-            return {"error": str(e)}
-    
-    def check_remote_upload_status(self, remote_id):
+        return result['result']
+        
+    def get_file_info(self, file_id: str) -> Optional[Dict[str, Any]]:
         """
-        Check the status of a remote upload
+        Get information about a file on StreamTape
         
         Args:
-            remote_id: Remote upload ID from upload_from_url
+            file_id (str): StreamTape file ID
             
         Returns:
-            dict: Status of the remote upload
+            dict: File information or None on error
         """
-        if not self.api_login or not self.api_key:
-            return {"error": "API credentials not available"}
+        endpoint = "/file/info"
+        params = {
+            'file': file_id
+        }
+        
+        result = self._make_request(endpoint, params)
+        
+        if not result or 'result' not in result:
+            logger.error(f"Failed to get file info for ID: {file_id}")
+            return None
             
-        try:
-            url = f"{self.base_url}/remotedl/status"
-            params = {
-                "login": self.api_login,
-                "key": self.api_key,
-                "id": remote_id
-            }
-            
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Status check failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            result = data.get("result", {})
-            
-            # Format result for our use
-            status_info = {
-                "remote_id": remote_id,
-                "status": "unknown",
-                "file_id": None,
-                "progress": 0,
-                "downloaded": 0,
-                "size": 0,
-                "name": "",
-                "added": "",
-                "url": "",
-                "original_url": ""
-            }
-            
-            # Extract status from the result
-            remote_uploads = result.get(remote_id, {})
-            if remote_uploads:
-                status_info.update({
-                    "status": remote_uploads.get("status", "unknown"),
-                    "file_id": remote_uploads.get("filecode"),
-                    "progress": remote_uploads.get("progress", 0),
-                    "downloaded": remote_uploads.get("bytes_loaded", 0),
-                    "size": remote_uploads.get("bytes_total", 0),
-                    "name": remote_uploads.get("name", ""),
-                    "added": remote_uploads.get("added", ""),
-                    "url": f"https://streamtape.com/v/{remote_uploads.get('filecode')}" if remote_uploads.get("filecode") else "",
-                    "original_url": remote_uploads.get("url", "")
-                })
-                
-            return status_info
-            
-        except Exception as e:
-            logger.error(f"Error checking remote upload status: {str(e)}")
-            return {"error": str(e)}
-    
-    def wait_for_remote_upload(self, remote_id, timeout=3600, check_interval=30):
+        return result['result'].get(file_id, {})
+        
+    def get_download_ticket(self, file_id: str) -> Optional[Tuple[str, str]]:
         """
-        Wait for a remote upload to complete
+        Get a download ticket for a file (required for generating direct download links)
         
         Args:
-            remote_id: Remote upload ID from upload_from_url
-            timeout: Maximum time to wait in seconds (default: 1 hour)
-            check_interval: How often to check status in seconds (default: 30 seconds)
+            file_id (str): StreamTape file ID
             
         Returns:
-            dict: Final status of the remote upload
+            tuple: (ticket, ticket_wait_time) or None on error
         """
-        if not self.api_login or not self.api_key:
-            return {"error": "API credentials not available"}
-            
-        start_time = time.time()
-        elapsed = 0
+        endpoint = "/file/dlticket"
+        params = {
+            'file': file_id
+        }
         
-        while elapsed < timeout:
-            status = self.check_remote_upload_status(remote_id)
+        result = self._make_request(endpoint, params)
+        
+        if not result or 'result' not in result:
+            logger.error(f"Failed to get download ticket for ID: {file_id}")
+            return None
             
-            if "error" in status:
-                return status
-                
-            # Check if complete or failed
-            if status["status"] in ["finished", "error", "failed"]:
-                return status
-                
-            # Wait before checking again
-            time.sleep(check_interval)
-            elapsed = time.time() - start_time
-            
-        return {"error": f"Timeout waiting for remote upload to complete (ID: {remote_id})"}
-    
-    def get_file_info(self, file_id):
+        ticket = result['result'].get('ticket')
+        wait_time = int(result['result'].get('wait_time', 0))
+        
+        return (ticket, wait_time)
+        
+    def get_download_link(self, file_id: str, ticket: str) -> Optional[str]:
         """
-        Get information about a file
+        Get a direct download link for a file using a ticket
         
         Args:
-            file_id: StreamTape file ID
+            file_id (str): StreamTape file ID
+            ticket (str): Download ticket
             
         Returns:
-            dict: File information
+            str: Direct download URL or None on error
         """
-        if not self.api_login or not self.api_key:
-            return {"error": "API credentials not available"}
+        endpoint = "/file/dl"
+        params = {
+            'file': file_id,
+            'ticket': ticket
+        }
+        
+        result = self._make_request(endpoint, params)
+        
+        if not result or 'result' not in result:
+            logger.error(f"Failed to get download link for ID: {file_id}")
+            return None
             
-        try:
-            url = f"{self.base_url}/file/info"
-            params = {
-                "login": self.api_login,
-                "key": self.api_key,
-                "file": file_id
-            }
+        download_url = result['result'].get('url')
+        if download_url:
+            # StreamTape returns URLs with escaped parameters
+            download_url = download_url.replace('\\', '')
             
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"File info request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            result = data.get("result", {})
-            if not result:
-                return {"error": "No file info received"}
-                
-            # Format file info for our use
-            file_info = {
-                "file_id": file_id,
-                "name": result.get("name", ""),
-                "size": result.get("size", 0),
-                "duration": result.get("duration", 0),
-                "created": result.get("created", ""),
-                "fps": result.get("fps", 0),
-                "width": result.get("width", 0),
-                "height": result.get("height", 0),
-                "url": f"https://streamtape.com/v/{file_id}/{result.get('name', '')}",
-                "embed_url": f"https://streamtape.com/e/{file_id}/{result.get('name', '')}"
-            }
-            
-            return file_info
-            
-        except Exception as e:
-            logger.error(f"Error getting file info from StreamTape: {str(e)}")
-            return {"error": str(e)}
-    
-    def create_monetized_link(self, file_id):
+        return download_url
+        
+    def delete_file(self, file_id: str) -> bool:
         """
-        Create a monetized link for a video
+        Delete a file from StreamTape
         
         Args:
-            file_id: StreamTape file ID
+            file_id (str): StreamTape file ID
             
         Returns:
-            dict: Monetized link information
+            bool: True if successful, False otherwise
         """
-        if not self.api_login or not self.api_key:
-            return {"error": "API credentials not available"}
+        endpoint = "/file/remove"
+        params = {
+            'file': file_id
+        }
+        
+        result = self._make_request(endpoint, params)
+        
+        if not result or result.get('status') != 200:
+            logger.error(f"Failed to delete file with ID: {file_id}")
+            return False
             
-        try:
-            # First get download ticket
-            url = f"{self.base_url}/file/dlticket"
-            params = {
-                "login": self.api_login,
-                "key": self.api_key,
-                "file": file_id
-            }
+        return True
+        
+    def create_hosted_video(self, file_id: str, title: str = None) -> Optional[HostedVideo]:
+        """
+        Create a HostedVideo object for a StreamTape file
+        
+        Args:
+            file_id (str): StreamTape file ID
+            title (str, optional): Video title. Defaults to None.
             
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Ticket request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            # Get the ticket
-            ticket = data.get("result", {}).get("ticket")
-            wait_time = data.get("result", {}).get("wait_time", 0)
+        Returns:
+            HostedVideo: Hosted video object or None on error
+        """
+        # Get file info
+        file_info = self.get_file_info(file_id)
+        if not file_info:
+            return None
             
-            if not ticket:
-                return {"error": "No ticket received"}
+        # Get download link for direct access
+        download_url = None
+        ticket_result = self.get_download_ticket(file_id)
+        if ticket_result:
+            ticket, wait_time = ticket_result
+            if isinstance(wait_time, str):
+                wait_time = int(wait_time) if wait_time.isdigit() else 0
                 
-            # Wait if necessary (this would be handled asynchronously in production)
             if wait_time > 0:
-                logger.info(f"Waiting {wait_time} seconds for ticket to be valid")
-                time.sleep(wait_time)
-                
-            # Get the download link
-            url = f"{self.base_url}/file/dl"
-            params = {
-                "login": self.api_login,
-                "key": self.api_key,
-                "file": file_id,
-                "ticket": ticket
-            }
+                logger.info(f"Waiting {wait_time} seconds for download ticket")
+                time.sleep(float(wait_time))
+            download_url = self.get_download_link(file_id, ticket)
             
-            response = requests.get(url, params=params)
-            if not response.ok:
-                return {"error": f"Download link request failed: {response.status_code}"}
-                
-            data = response.json()
-            if data.get("status") != 200:
-                return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-                
-            # Return the monetized link
-            monetized_link = data.get("result", {}).get("url")
+        # Create HostedVideo object
+        return HostedVideo(
+            provider=HostingProvider.STREAMTAPE,
+            provider_id=file_id,
+            url=f"https://streamtape.com/v/{file_id}/{title or ''}",
+            embed_url=f"https://streamtape.com/e/{file_id}",
+            direct_url=download_url,
+            thumbnail_url=None,  # StreamTape doesn't provide thumbnails via API
+            download_url=download_url,
+            status="ready" if file_info.get('status') == 'OK' else "error",
+            monetized=False
+        )
+        
+    def generate_monetization_link(self, file_id: str) -> Optional[Dict[str, str]]:
+        """
+        Generate a monetized link for a StreamTape file
+        
+        Args:
+            file_id (str): StreamTape file ID
             
-            if not monetized_link:
-                return {"error": "No monetized link received"}
-                
-            return {
-                "success": True,
-                "file_id": file_id,
-                "monetized_link": monetized_link
-            }
+        Returns:
+            dict: Monetization details or None on error
+        """
+        endpoint = "/file/monetize"
+        params = {
+            'file': file_id
+        }
+        
+        result = self._make_request(endpoint, params)
+        
+        if not result or 'result' not in result:
+            logger.error(f"Failed to generate monetization link for ID: {file_id}")
+            return None
             
-        except Exception as e:
-            logger.error(f"Error creating monetized link: {str(e)}")
-            return {"error": str(e)}
+        monetization_info = result['result']
+        return {
+            'type': 'streamtape_monetized',
+            'url': monetization_info.get('link', ''),
+            'created_at': time.strftime('%Y-%m-%d %H:%M:%S')
+        }
+        
+    def upload_and_monetize(self, file_path: str, title: str = None) -> Optional[HostedVideo]:
+        """
+        Upload a file to StreamTape and generate a monetized link
+        
+        Args:
+            file_path (str): Path to the video file
+            title (str, optional): Video title. Defaults to None.
+            
+        Returns:
+            HostedVideo: Hosted video object with monetization info, or None on error
+        """
+        # Upload the file
+        upload_result = self.upload_file(file_path, video_title=title)
+        if not upload_result:
+            logger.error(f"Failed to upload file: {file_path}")
+            return None
+            
+        file_id = upload_result.get('filecode')
+        if not file_id:
+            logger.error("Missing file ID in upload result")
+            return None
+            
+        # Wait for file to be processed
+        logger.info(f"Waiting for file to be processed: {file_id}")
+        time.sleep(5)  # Give StreamTape time to process
+        
+        # Create hosted video object
+        hosted_video = self.create_hosted_video(file_id, title)
+        if not hosted_video:
+            logger.error(f"Failed to get hosted video info for ID: {file_id}")
+            return None
+            
+        # Generate monetization link
+        monetization_info = self.generate_monetization_link(file_id)
+        if monetization_info:
+            hosted_video.monetized = True
+            hosted_video.monetization_links.append(monetization_info)
+            logger.info(f"Generated monetization link for ID: {file_id}")
+            
+        return hosted_video

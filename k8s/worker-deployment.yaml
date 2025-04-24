@@ -1,114 +1,139 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: worker
+  name: vibestream-worker
+  labels:
+    app: vibestream
+    tier: worker
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: worker
+      app: vibestream
+      tier: worker
   template:
     metadata:
       labels:
-        app: worker
+        app: vibestream
+        tier: worker
     spec:
       containers:
-      - name: worker
-        image: videoplatform/backend:latest
+      - name: celery-worker
+        image: vibestream/api:latest
         command: ["celery", "-A", "tasks.celery_app", "worker", "--loglevel=info"]
         env:
         - name: DATABASE_URL
           valueFrom:
             configMapKeyRef:
-              name: app-config
+              name: vibestream-config
               key: database_url
         - name: REDIS_URL
           valueFrom:
             configMapKeyRef:
-              name: app-config
+              name: vibestream-config
               key: redis_url
+        - name: PGHOST
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: db_host
+        - name: PGPORT
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: db_port
+        - name: PGDATABASE
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: db_name
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: vibestream-secrets
+              key: db_user
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: vibestream-secrets
+              key: db_password
         - name: SECRET_KEY
           valueFrom:
             secretKeyRef:
-              name: app-secrets
+              name: vibestream-secrets
               key: secret_key
         - name: STREAMTAPE_LOGIN
           valueFrom:
             secretKeyRef:
-              name: app-secrets
+              name: vibestream-secrets
               key: streamtape_login
         - name: STREAMTAPE_KEY
           valueFrom:
             secretKeyRef:
-              name: app-secrets
+              name: vibestream-secrets
               key: streamtape_key
-        - name: LINKVERTIZE_API_KEY
+        - name: DOODSTREAM_API_KEY
           valueFrom:
             secretKeyRef:
-              name: app-secrets
-              key: linkvertize_api_key
+              name: vibestream-secrets
+              key: doodstream_api_key
         # Social media credentials
         - name: TWITTER_API_KEY
           valueFrom:
             secretKeyRef:
-              name: social-secrets
+              name: vibestream-social-secrets
               key: twitter_api_key
         - name: TWITTER_API_SECRET
           valueFrom:
             secretKeyRef:
-              name: social-secrets
+              name: vibestream-social-secrets
               key: twitter_api_secret
         - name: TWITTER_ACCESS_TOKEN
           valueFrom:
             secretKeyRef:
-              name: social-secrets
+              name: vibestream-social-secrets
               key: twitter_access_token
-        - name: TWITTER_ACCESS_SECRET
+        - name: TWITTER_ACCESS_TOKEN_SECRET
           valueFrom:
             secretKeyRef:
-              name: social-secrets
-              key: twitter_access_secret
-        - name: REDDIT_CLIENT_ID
+              name: vibestream-social-secrets
+              key: twitter_access_token_secret
+        - name: FACEBOOK_APP_ID
           valueFrom:
             secretKeyRef:
-              name: social-secrets
-              key: reddit_client_id
-        - name: REDDIT_CLIENT_SECRET
+              name: vibestream-social-secrets
+              key: facebook_app_id
+        - name: FACEBOOK_APP_SECRET
           valueFrom:
             secretKeyRef:
-              name: social-secrets
-              key: reddit_client_secret
-        - name: TELEGRAM_BOT_TOKEN
+              name: vibestream-social-secrets
+              key: facebook_app_secret
+        - name: FACEBOOK_PAGE_ID
           valueFrom:
             secretKeyRef:
-              name: social-secrets
-              key: telegram_bot_token
-        - name: TELEGRAM_CHAT_ID
+              name: vibestream-social-secrets
+              key: facebook_page_id
+        - name: FACEBOOK_PAGE_ACCESS_TOKEN
           valueFrom:
             secretKeyRef:
-              name: social-secrets
-              key: telegram_chat_id
-        - name: DISCORD_BOT_TOKEN
-          valueFrom:
-            secretKeyRef:
-              name: social-secrets
-              key: discord_bot_token
-        - name: DISCORD_CHANNEL_ID
-          valueFrom:
-            secretKeyRef:
-              name: social-secrets
-              key: discord_channel_id
+              name: vibestream-social-secrets
+              key: facebook_page_access_token
         # Email service credentials
         - name: SENDGRID_API_KEY
           valueFrom:
             secretKeyRef:
-              name: email-secrets
+              name: vibestream-email-secrets
               key: sendgrid_api_key
         - name: EMAIL_FROM
           valueFrom:
             configMapKeyRef:
-              name: app-config
+              name: vibestream-config
               key: email_from
+        - name: EMAIL_FROM_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: email_from_name
         resources:
           limits:
             cpu: "1"
@@ -116,3 +141,131 @@ spec:
           requests:
             cpu: "500m"
             memory: "512Mi"
+        volumeMounts:
+        - name: uploads
+          mountPath: /app/uploads
+        - name: crux-data
+          mountPath: /app/crux/data
+        - name: crux-logs
+          mountPath: /app/crux/logs
+        - name: crux-temp
+          mountPath: /app/crux/temp
+      volumes:
+      - name: uploads
+        persistentVolumeClaim:
+          claimName: vibestream-uploads-pvc
+      - name: crux-data
+        persistentVolumeClaim:
+          claimName: vibestream-crux-data-pvc
+      - name: crux-logs
+        persistentVolumeClaim:
+          claimName: vibestream-crux-logs-pvc
+      - name: crux-temp
+        emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vibestream-crux-worker
+  labels:
+    app: vibestream
+    tier: crux
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vibestream
+      tier: crux
+  template:
+    metadata:
+      labels:
+        app: vibestream
+        tier: crux
+    spec:
+      containers:
+      - name: crux-worker
+        image: vibestream/crux:latest
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: database_url
+        - name: REDIS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: redis_url
+        - name: PGHOST
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: db_host
+        - name: PGPORT
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: db_port
+        - name: PGDATABASE
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: db_name
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: vibestream-secrets
+              key: db_user
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: vibestream-secrets
+              key: db_password
+        - name: STREAMTAPE_LOGIN
+          valueFrom:
+            secretKeyRef:
+              name: vibestream-secrets
+              key: streamtape_login
+        - name: STREAMTAPE_KEY
+          valueFrom:
+            secretKeyRef:
+              name: vibestream-secrets
+              key: streamtape_key
+        - name: DOODSTREAM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: vibestream-secrets
+              key: doodstream_api_key
+        - name: REQUEST_DELAY
+          valueFrom:
+            configMapKeyRef:
+              name: vibestream-config
+              key: request_delay
+        resources:
+          limits:
+            cpu: "1"
+            memory: "1Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+        volumeMounts:
+        - name: uploads
+          mountPath: /app/uploads
+        - name: crux-data
+          mountPath: /app/crux/data
+        - name: crux-logs
+          mountPath: /app/crux/logs
+        - name: crux-temp
+          mountPath: /app/crux/temp
+      volumes:
+      - name: uploads
+        persistentVolumeClaim:
+          claimName: vibestream-uploads-pvc
+      - name: crux-data
+        persistentVolumeClaim:
+          claimName: vibestream-crux-data-pvc
+      - name: crux-logs
+        persistentVolumeClaim:
+          claimName: vibestream-crux-logs-pvc
+      - name: crux-temp
+        emptyDir: {}

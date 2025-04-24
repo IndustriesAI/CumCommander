@@ -1,4 +1,4 @@
 """
-Crux - Content Processors
-Modules for processing and transforming content
+VibeStream - Crux Processors
+Video processing components
 """

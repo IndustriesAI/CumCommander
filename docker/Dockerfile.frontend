@@ -2,14 +2,22 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
+# Install development tools
+RUN apk add --no-cache python3 make g++ 
+
 # Copy package files
-COPY frontend/package.json frontend/package-lock.json ./
+COPY package.json package-lock.json ./
+COPY next.config.js ./
+COPY tsconfig.json ./
+COPY tailwind.config.js ./
+COPY postcss.config.js ./
 
 # Install dependencies
 RUN npm ci
 
 # Copy project files
-COPY frontend/ ./
+COPY frontend/ frontend/
+COPY public/ public/
 
 # Build the project
 RUN npm run build
@@ -19,15 +27,21 @@ FROM node:20-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV production
+ENV PORT 3000
 
-# Copy built assets from builder stage
+# Copy relevant files from builder
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/next.config.js ./next.config.js
+COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/public ./public
 
 # Expose port
 EXPOSE 3000
+
+# Set the container to listen on all interfaces
+ENV NEXT_TELEMETRY_DISABLED 1
+ENV HOSTNAME "0.0.0.0"
 
 # Start the app
 CMD ["npm", "start"]

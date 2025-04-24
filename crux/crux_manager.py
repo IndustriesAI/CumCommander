@@ -1,476 +1,537 @@
 """
 VibeStream - Crux Manager
-Central manager for Crux framework functionality that coordinates collectors and processors
+This module provides a central manager for Crux processing components
 """
 import os
 import logging
-import json
 import uuid
-from datetime import datetime
-from typing import Dict, List, Optional, Any, Union
+import json
+import time
+import datetime
+import tempfile
+import requests
+from typing import Dict, List, Any, Optional, Union
+from urllib.parse import urlparse
 
-from crux.models.content import (
-    Video, VideoMetadata, HostingInfo, 
-    ContentSource, ProcessingStatus, ContentType
-)
-from crux.collectors.streamtape_service import StreamtapeService
-from crux.collectors.doodstream_service import DoodStreamService
-from crux.collectors.redtube_collector import RedtubeCollector
-from crux.processors.video_upload_processor import VideoUploadProcessor, HostingProvider
+# Import collectors and services
+from .collectors.redtube_collector import RedtubeCollector
+from .collectors.streamtape_service import StreamtapeService
+from .collectors.doodstream_service import DoodstreamService
+
+# Import models
+from .models.content import VideoContent, HostingProvider, HostedVideo
 
 logger = logging.getLogger(__name__)
 
 class CruxManager:
     """
-    Central manager for Crux framework functionality
-    Coordinates collectors, processors, and data storage
+    Central manager for Crux video processing operations
+    Coordinates collectors, processors, and service providers
     """
     
-    def __init__(self, 
-                 database=None,
-                 config: Dict = None):
+    def __init__(self, config=None):
         """
-        Initialize the Crux Manager
+        Initialize the CruxManager
         
         Args:
-            database: Database connection or session
-            config: Configuration options
+            config (dict, optional): Configuration dictionary
         """
-        self.database = database
         self.config = config or {}
+        self.temp_dir = os.path.join(os.getcwd(), 'crux/temp')
+        self.data_dir = os.path.join(os.getcwd(), 'crux/data')
         
-        # Initialize API services
-        self.streamtape = StreamtapeService(
-            api_login=self.config.get('STREAMTAPE_LOGIN'),
-            api_key=self.config.get('STREAMTAPE_KEY')
-        )
+        # Initialize collectors and service providers
+        self.redtube = RedtubeCollector(config)
+        self.streamtape = StreamtapeService(config)
+        self.doodstream = DoodstreamService(config)
         
-        self.doodstream = DoodStreamService(
-            api_key=self.config.get('DOODSTREAM_API_KEY')
-        )
+        # Make sure directories exist
+        os.makedirs(self.temp_dir, exist_ok=True)
+        os.makedirs(self.data_dir, exist_ok=True)
         
-        self.redtube = RedtubeCollector(
-            api_key=self.config.get('REDTUBE_API_KEY')
-        )
+        logger.info("CruxManager initialized")
         
-        # Initialize video upload processor
-        self.upload_processor = VideoUploadProcessor(
-            streamtape_api_login=self.config.get('STREAMTAPE_LOGIN'),
-            streamtape_api_key=self.config.get('STREAMTAPE_KEY'),
-            doodstream_api_key=self.config.get('DOODSTREAM_API_KEY'),
-            redtube_api_key=self.config.get('REDTUBE_API_KEY')
-        )
-        
-        # Keep track of processing jobs
-        self.processing_jobs = {}
-    
-    def search_videos(self, 
-                      query: str = None, 
-                      category: str = None,
-                      tags: List[str] = None,
-                      page: int = 1,
-                      limit: int = 20) -> Dict:
+    def search_content(self, query, source='redtube', category=None, tags=None, page=1, limit=20) -> List[VideoContent]:
         """
-        Search for videos from external sources
+        Search for content from a specific source
         
         Args:
-            query: Search query
-            category: Video category
-            tags: List of tags
-            page: Page number
-            limit: Results per page
+            query (str): Search query
+            source (str, optional): Content source. Defaults to 'redtube'.
+            category (str, optional): Category filter. Defaults to None.
+            tags (list, optional): Tags filter. Defaults to None.
+            page (int, optional): Page number. Defaults to 1.
+            limit (int, optional): Results per page. Defaults to 20.
             
         Returns:
-            dict: Search results
+            list: List of VideoContent objects
         """
-        results = self.redtube.search_videos(
-            query=query,
-            category=category,
-            tags=tags,
-            page=page,
-            limit=limit
-        )
-        
-        return results
-    
-    def get_video_details(self, video_id: str, source: ContentSource = ContentSource.REDTUBE) -> Dict:
-        """
-        Get detailed information about a video
-        
-        Args:
-            video_id: Video ID
-            source: Content source
-            
-        Returns:
-            dict: Video details
-        """
-        if source == ContentSource.REDTUBE:
-            return self.redtube.get_video_details(video_id)
+        if source.lower() == 'redtube':
+            return self.redtube.search_videos(query, category, tags, page, limit)
         else:
-            return {"error": f"Unsupported source: {source.value}"}
-    
-    def import_video(self, 
-                     video_id: str, 
-                     source: ContentSource = ContentSource.REDTUBE,
-                     providers: List[HostingProvider] = None) -> Dict:
+            logger.error(f"Unsupported content source: {source}")
+            return []
+            
+    def get_content_by_id(self, content_id, source='redtube') -> Optional[VideoContent]:
         """
-        Import a video from an external source
+        Get specific content by ID from a source
         
         Args:
-            video_id: Video ID
-            source: Content source
-            providers: List of hosting providers
+            content_id (str): Content ID
+            source (str, optional): Content source. Defaults to 'redtube'.
             
         Returns:
-            dict: Processing job information
+            VideoContent: Content object or None if not found
         """
-        if not providers:
-            providers = [HostingProvider.STREAMTAPE, HostingProvider.DOODSTREAM]
-            
-        # Start processing job
-        if source == ContentSource.REDTUBE:
-            job = self.upload_processor.process_redtube_video(video_id, providers)
+        if source.lower() == 'redtube':
+            return self.redtube.get_video_by_id(content_id)
         else:
-            return {"error": f"Unsupported source: {source.value}"}
-            
-        # Store job for tracking
-        if job and "id" in job:
-            self.processing_jobs[job["id"]] = job
-            
-        return job
-    
-    def import_video_by_url(self, 
-                           video_url: str,
-                           providers: List[HostingProvider] = None) -> Dict:
-        """
-        Import a video from an external URL
-        
-        Args:
-            video_url: Video URL
-            providers: List of hosting providers
-            
-        Returns:
-            dict: Processing job information
-        """
-        if not providers:
-            providers = [HostingProvider.STREAMTAPE, HostingProvider.DOODSTREAM]
-            
-        # Determine source from URL
-        if "redtube.com" in video_url:
-            job = self.upload_processor.process_redtube_video_by_url(video_url, providers)
-        else:
-            return {"error": "Unsupported video URL"}
-            
-        # Store job for tracking
-        if job and "id" in job:
-            self.processing_jobs[job["id"]] = job
-            
-        return job
-    
-    def upload_local_video(self, 
-                          file_path: str,
-                          title: str = None,
-                          description: str = None,
-                          metadata: Dict = None,
-                          providers: List[HostingProvider] = None) -> Dict:
-        """
-        Upload a local video file
-        
-        Args:
-            file_path: Path to the local video file
-            title: Video title
-            description: Video description
-            metadata: Additional metadata
-            providers: List of hosting providers
-            
-        Returns:
-            dict: Processing job information
-        """
-        if not providers:
-            providers = [HostingProvider.STREAMTAPE, HostingProvider.DOODSTREAM]
-            
-        # Prepare metadata
-        if not metadata:
-            metadata = {}
-            
-        if title:
-            metadata["title"] = title
-            
-        if description:
-            metadata["description"] = description
-            
-        # Start upload job
-        job = self.upload_processor.upload_local_video(file_path, metadata, providers)
-        
-        # Store job for tracking
-        if job and "id" in job:
-            self.processing_jobs[job["id"]] = job
-            
-        return job
-    
-    def check_processing_status(self, job_id: str) -> Dict:
-        """
-        Check the status of a processing job
-        
-        Args:
-            job_id: Processing job ID
-            
-        Returns:
-            dict: Updated processing job
-        """
-        if job_id not in self.processing_jobs:
-            return {"error": f"Job not found: {job_id}"}
-            
-        job = self.processing_jobs[job_id]
-        
-        # Update job status
-        updated_job = self.upload_processor.check_processing_status(job)
-        self.processing_jobs[job_id] = updated_job
-        
-        return updated_job
-    
-    def create_video_from_job(self, job_id: str) -> Optional[Video]:
-        """
-        Create a Video object from a completed processing job
-        
-        Args:
-            job_id: Processing job ID
-            
-        Returns:
-            Video: Created video object, or None if job not complete
-        """
-        if job_id not in self.processing_jobs:
-            logger.error(f"Job not found: {job_id}")
+            logger.error(f"Unsupported content source: {source}")
             return None
             
-        job = self.processing_jobs[job_id]
+    def get_content_by_url(self, url) -> Optional[VideoContent]:
+        """
+        Get content from a URL
         
-        # Check if job is completed
-        if job["status"] != ProcessingStatus.COMPLETED.value:
-            logger.warning(f"Job not completed: {job_id}, status: {job['status']}")
+        Args:
+            url (str): Content URL
+            
+        Returns:
+            VideoContent: Content object or None if not found
+        """
+        parsed_url = urlparse(url)
+        domain = parsed_url.netloc.lower()
+        
+        if 'redtube.com' in domain:
+            return self.redtube.get_video_by_url(url)
+        else:
+            logger.error(f"Unsupported URL domain: {domain}")
             return None
             
-        # Create hosting info
-        hosting = []
+    def get_categories(self, source='redtube') -> List[Dict[str, Any]]:
+        """
+        Get categories from a source
         
-        for provider_name, upload in job["uploads"].items():
-            if upload["status"] == "success" and "file_id" in upload:
-                provider = HostingProvider(provider_name)
-                file_id = upload["file_id"]
-                details = upload.get("details", {})
+        Args:
+            source (str, optional): Content source. Defaults to 'redtube'.
+            
+        Returns:
+            list: List of category dictionaries
+        """
+        if source.lower() == 'redtube':
+            return self.redtube.get_categories()
+        else:
+            logger.error(f"Unsupported content source: {source}")
+            return []
+            
+    def get_tags(self, source='redtube', category=None) -> List[Dict[str, Any]]:
+        """
+        Get tags from a source
+        
+        Args:
+            source (str, optional): Content source. Defaults to 'redtube'.
+            category (str, optional): Category filter. Defaults to None.
+            
+        Returns:
+            list: List of tag dictionaries
+        """
+        if source.lower() == 'redtube':
+            return self.redtube.get_tags(category)
+        else:
+            logger.error(f"Unsupported content source: {source}")
+            return []
+            
+    def import_from_url(self, url, providers=None) -> Optional[VideoContent]:
+        """
+        Import content from a URL and upload to hosting providers
+        
+        Args:
+            url (str): Content URL
+            providers (list, optional): List of hosting providers. Defaults to ['streamtape', 'doodstream'].
+            
+        Returns:
+            VideoContent: Processed content or None on error
+        """
+        # Default providers if none specified
+        if providers is None:
+            providers = [HostingProvider.STREAMTAPE, HostingProvider.DOODSTREAM]
+        elif isinstance(providers, list) and all(isinstance(p, str) for p in providers):
+            # Convert string provider names to HostingProvider enum
+            providers = [HostingProvider(p.lower()) for p in providers if p.lower() in ('streamtape', 'doodstream')]
+        
+        # Fetch content information
+        content = self.get_content_by_url(url)
+        if not content:
+            logger.error(f"Failed to get content from URL: {url}")
+            return None
+            
+        # Set ID if not already set
+        if not content.id:
+            content.id = str(uuid.uuid4())
+            
+        # Set creation/update timestamps
+        now = datetime.datetime.now()
+        content.created_at = now
+        content.updated_at = now
+        
+        # Update processing status
+        content.processing_status = "processing"
+        
+        # Save initial content state
+        self._save_content(content)
+        
+        try:
+            # Download video from source
+            video_path = self._download_video(content)
+            if not video_path:
+                content.processing_status = "error"
+                content.error_message = "Failed to download video from source"
+                self._save_content(content)
+                return content
                 
-                url = ""
-                embed_url = ""
-                thumbnail_url = ""
-                
-                if provider == HostingProvider.STREAMTAPE:
-                    url = f"https://streamtape.com/v/{file_id}"
-                    embed_url = f"https://streamtape.com/e/{file_id}"
-                    thumbnail_url = details.get("splash_img") or details.get("single_img") or ""
+            # Upload to each hosting provider
+            for provider in providers:
+                try:
+                    hosted_video = self._upload_to_provider(video_path, content, provider)
+                    if hosted_video:
+                        content.hosting_providers.append(hosted_video)
+                        logger.info(f"Video uploaded to {provider.value} provider: {hosted_video.provider_id}")
+                except Exception as e:
+                    logger.error(f"Error uploading to {provider.value}: {e}")
                     
-                elif provider == HostingProvider.DOODSTREAM:
-                    url = details.get("download_url") or f"https://dood.to/d/{file_id}"
-                    embed_url = details.get("protected_embed") or ""
-                    thumbnail_url = details.get("splash_img") or details.get("single_img") or ""
+            # Clean up temporary file
+            if os.path.exists(video_path):
+                os.remove(video_path)
                 
-                # Get monetized URL if available
-                monetized_url = ""
-                if "monetized_links" in job and provider_name in job["monetized_links"]:
-                    monetized_link = job["monetized_links"][provider_name]
-                    if monetized_link["status"] == "success":
-                        monetized_url = monetized_link["link"]
+            # Update content status
+            if content.hosting_providers:
+                content.processing_status = "ready"
+            else:
+                content.processing_status = "error"
+                content.error_message = "Failed to upload to any hosting provider"
                 
-                hosting_info = HostingInfo(
-                    provider=provider_name,
-                    file_id=file_id,
-                    url=url,
-                    embed_url=embed_url,
-                    thumbnail_url=thumbnail_url,
-                    monetized_url=monetized_url,
-                    is_active=True,
-                    status="ready",
-                    metadata=details
-                )
-                
-                hosting.append(hosting_info)
+            # Save final content state
+            self._save_content(content)
+            return content
+            
+        except Exception as e:
+            logger.error(f"Error processing content: {e}")
+            content.processing_status = "error"
+            content.error_message = str(e)
+            self._save_content(content)
+            return content
+            
+    def upload_file(self, file_path, metadata, providers=None) -> Optional[VideoContent]:
+        """
+        Upload a local video file to hosting providers
         
-        # Create metadata
-        metadata = None
-        if "metadata" in job:
-            metadata = VideoMetadata.from_dict(job["metadata"])
-        else:
-            # Create basic metadata
-            metadata = VideoMetadata(
-                source_id=job.get("video_id") or "",
-                source=ContentSource.REDTUBE if "source" in job and job["source"] == ContentSource.REDTUBE.value else ContentSource.EXTERNAL,
-                title=job.get("title") or os.path.basename(job.get("file_path", "")),
-                description=job.get("description") or "",
-                url=job.get("download_url") or "",
-                thumbnail_url="",
-                duration=0,
-                views=0,
-                ratings=0,
-                tags=[],
-                categories=[]
-            )
+        Args:
+            file_path (str): Path to the video file
+            metadata (dict): Video metadata
+            providers (list, optional): List of hosting providers. Defaults to ['streamtape', 'doodstream'].
+            
+        Returns:
+            VideoContent: Processed content or None on error
+        """
+        # Default providers if none specified
+        if providers is None:
+            providers = [HostingProvider.STREAMTAPE, HostingProvider.DOODSTREAM]
+        elif isinstance(providers, list) and all(isinstance(p, str) for p in providers):
+            # Convert string provider names to HostingProvider enum
+            providers = [HostingProvider(p.lower()) for p in providers if p.lower() in ('streamtape', 'doodstream')]
+            
+        # Validate file
+        if not os.path.exists(file_path):
+            logger.error(f"File not found: {file_path}")
+            return None
+            
+        # Create content object with metadata
+        from .models.content import VideoMetadata, VideoSource
         
-        # Create video object
-        video = Video(
-            id=str(uuid.uuid4()),
-            title=metadata.title,
-            description=metadata.description,
-            metadata=metadata,
-            hosting=hosting,
-            status=ProcessingStatus.COMPLETED,
-            tags=metadata.tags,
-            categories=metadata.categories,
-            is_featured=False,
-            is_monetized=any(host.monetized_url for host in hosting),
-            is_active=True,
-            author_id=metadata.author_id,
-            author_name=metadata.author_name,
-            views=metadata.views,
-            likes=metadata.ratings,
-            dislikes=0
+        # Extract filename as fallback title
+        filename = os.path.basename(file_path)
+        title = metadata.get('title', filename)
+        
+        # Create metadata object
+        video_metadata = VideoMetadata(
+            title=title,
+            description=metadata.get('description', ''),
+            duration=metadata.get('duration', 0),
+            tags=metadata.get('tags', []),
+            categories=metadata.get('categories', []),
+            thumbnail_url=metadata.get('thumbnail_url', ''),
+            thumbnail_urls=metadata.get('thumbnail_urls', []),
+            date_added=datetime.datetime.now()
         )
         
-        return video
-    
-    def save_video(self, video: Video) -> bool:
-        """
-        Save a video to the database
+        # Create source information
+        source = VideoSource(
+            source_id=str(uuid.uuid4()),
+            source_url='',  # Local file has no source URL
+            source_type='upload',
+            embed_url=None
+        )
         
-        Args:
-            video: Video object
-            
-        Returns:
-            bool: Whether the save was successful
-        """
-        if not self.database:
-            logger.error("No database connection available")
-            return False
-            
+        # Create content object
+        content = VideoContent(
+            id=str(uuid.uuid4()),
+            metadata=video_metadata,
+            source=source,
+            hosting_providers=[],
+            processing_status="processing",
+            created_at=datetime.datetime.now(),
+            updated_at=datetime.datetime.now()
+        )
+        
+        # Save initial content state
+        self._save_content(content)
+        
         try:
-            # Convert to dictionary for storage
-            video_data = video.to_dict()
-            
-            # TODO: Implement actual database save logic based on database backend
-            # For PostgreSQL with SQLAlchemy:
-            # self.database.execute(
-            #     "INSERT INTO videos (id, title, description, metadata, hosting, status, tags, categories, "
-            #     "is_featured, is_monetized, is_active, author_id, author_name, views, likes, dislikes, "
-            #     "external_id, created_at, updated_at) "
-            #     "VALUES (:id, :title, :description, :metadata, :hosting, :status, :tags, :categories, "
-            #     ":is_featured, :is_monetized, :is_active, :author_id, :author_name, :views, :likes, :dislikes, "
-            #     ":external_id, :created_at, :updated_at)",
-            #     {
-            #         "id": video_data["id"],
-            #         "title": video_data["title"],
-            #         "description": video_data["description"],
-            #         "metadata": json.dumps(video_data["metadata"]),
-            #         "hosting": json.dumps(video_data["hosting"]),
-            #         "status": video_data["status"],
-            #         "tags": json.dumps(video_data["tags"]),
-            #         "categories": json.dumps(video_data["categories"]),
-            #         "is_featured": video_data["is_featured"],
-            #         "is_monetized": video_data["is_monetized"],
-            #         "is_active": video_data["is_active"],
-            #         "author_id": video_data["author_id"],
-            #         "author_name": video_data["author_name"],
-            #         "views": video_data["views"],
-            #         "likes": video_data["likes"],
-            #         "dislikes": video_data["dislikes"],
-            #         "external_id": video_data["external_id"],
-            #         "created_at": video_data["created_at"],
-            #         "updated_at": video_data["updated_at"]
-            #     }
-            # )
-            
-            logger.info(f"Video saved: {video.id} - {video.title}")
-            return True
+            # Upload to each hosting provider
+            for provider in providers:
+                try:
+                    hosted_video = self._upload_to_provider(file_path, content, provider)
+                    if hosted_video:
+                        content.hosting_providers.append(hosted_video)
+                        logger.info(f"Video uploaded to {provider.value} provider: {hosted_video.provider_id}")
+                except Exception as e:
+                    logger.error(f"Error uploading to {provider.value}: {e}")
+                    
+            # Update content status
+            if content.hosting_providers:
+                content.processing_status = "ready"
+            else:
+                content.processing_status = "error"
+                content.error_message = "Failed to upload to any hosting provider"
+                
+            # Save final content state
+            self._save_content(content)
+            return content
             
         except Exception as e:
-            logger.error(f"Error saving video: {str(e)}")
-            return False
-    
-    def get_video(self, video_id: str) -> Optional[Video]:
+            logger.error(f"Error processing content: {e}")
+            content.processing_status = "error"
+            content.error_message = str(e)
+            self._save_content(content)
+            return content
+            
+    def generate_monetization_links(self, content_id, platforms=None) -> Optional[VideoContent]:
         """
-        Get a video from the database
+        Generate monetization links for a content item
         
         Args:
-            video_id: Video ID
+            content_id (str): Content ID
+            platforms (list, optional): List of platforms to monetize. Defaults to None (all available).
             
         Returns:
-            Video: Video object, or None if not found
+            VideoContent: Updated content or None on error
         """
-        if not self.database:
-            logger.error("No database connection available")
+        # Load content
+        content = self._load_content(content_id)
+        if not content:
+            logger.error(f"Content not found: {content_id}")
             return None
             
-        try:
-            # TODO: Implement actual database query logic based on database backend
-            # For PostgreSQL with SQLAlchemy:
-            # result = self.database.execute(
-            #     "SELECT * FROM videos WHERE id = :id",
-            #     {"id": video_id}
-            # ).fetchone()
-            # 
-            # if not result:
-            #     return None
-            #
-            # video_data = dict(result)
-            # video_data["metadata"] = json.loads(video_data["metadata"])
-            # video_data["hosting"] = json.loads(video_data["hosting"])
-            # video_data["tags"] = json.loads(video_data["tags"])
-            # video_data["categories"] = json.loads(video_data["categories"])
-            # 
-            # return Video.from_dict(video_data)
+        # Update each hosting provider
+        for i, hosted_video in enumerate(content.hosting_providers):
+            provider = hosted_video.provider
             
-            logger.warning(f"Database query not implemented, video not found: {video_id}")
-            return None
-            
-        except Exception as e:
-            logger.error(f"Error getting video: {str(e)}")
-            return None
-    
-    def create_monetized_links(self, video_id: str) -> bool:
-        """
-        Create monetized links for a video
-        
-        Args:
-            video_id: Video ID
-            
-        Returns:
-            bool: Whether the operation was successful
-        """
-        video = self.get_video(video_id)
-        if not video:
-            logger.error(f"Video not found: {video_id}")
-            return False
-            
-        # Create monetized links for each hosting
-        updated = False
-        
-        for host in video.hosting:
-            if not host.is_active:
+            # Skip if not in requested platforms (if specified)
+            if platforms and provider.value not in platforms:
                 continue
                 
-            if host.provider == HostingProvider.STREAMTAPE.value:
-                result = self.streamtape.create_monetized_link(host.file_id)
-                if "error" not in result:
-                    host.monetized_url = result.get("monetized_link")
-                    updated = True
+            # Skip if already monetized
+            if hosted_video.monetized:
+                continue
+                
+            # Generate monetization link based on provider
+            if provider == HostingProvider.STREAMTAPE:
+                monetization_link = self.streamtape.generate_monetization_link(hosted_video.provider_id)
+                if monetization_link:
+                    content.hosting_providers[i].monetized = True
+                    content.hosting_providers[i].monetization_links.append(monetization_link)
+                    logger.info(f"Generated monetization link for {provider.value}: {hosted_video.provider_id}")
+            elif provider == HostingProvider.DOODSTREAM:
+                # DoodStream doesn't have specific monetization API, use direct link
+                if hosted_video.direct_url:
+                    monetization_link = {
+                        'type': 'doodstream_direct',
+                        'url': hosted_video.direct_url,
+                        'created_at': time.strftime('%Y-%m-%d %H:%M:%S')
+                    }
+                    content.hosting_providers[i].monetized = True
+                    content.hosting_providers[i].monetization_links.append(monetization_link)
+                    logger.info(f"Generated direct link for {provider.value}: {hosted_video.provider_id}")
                     
-            elif host.provider == HostingProvider.DOODSTREAM.value:
-                result = self.doodstream.create_direct_link(host.file_id)
-                if "error" not in result:
-                    host.monetized_url = result.get("direct_link")
-                    updated = True
+        # Save updated content
+        content.updated_at = datetime.datetime.now()
+        self._save_content(content)
+        return content
         
-        # Save if updated
-        if updated:
-            video.is_monetized = True
-            video.updated_at = datetime.utcnow().isoformat()
-            return self.save_video(video)
+    def load_content(self, content_id) -> Optional[VideoContent]:
+        """
+        Load content by ID
+        
+        Args:
+            content_id (str): Content ID
             
-        return updated
+        Returns:
+            VideoContent: Content object or None if not found
+        """
+        return self._load_content(content_id)
+        
+    def get_content_status(self, content_id) -> Dict[str, Any]:
+        """
+        Get processing status for content
+        
+        Args:
+            content_id (str): Content ID
+            
+        Returns:
+            dict: Status information
+        """
+        content = self._load_content(content_id)
+        if not content:
+            return {
+                'status': 'not_found',
+                'message': f"Content not found: {content_id}"
+            }
+            
+        providers_status = {}
+        for hosted_video in content.hosting_providers:
+            providers_status[hosted_video.provider.value] = {
+                'status': hosted_video.status,
+                'monetized': hosted_video.monetized,
+                'links': len(hosted_video.monetization_links) if hosted_video.monetization_links else 0
+            }
+            
+        return {
+            'content_id': content.id,
+            'title': content.metadata.title,
+            'status': content.processing_status,
+            'error': content.error_message,
+            'providers': providers_status,
+            'created_at': content.created_at.isoformat() if content.created_at else None,
+            'updated_at': content.updated_at.isoformat() if content.updated_at else None
+        }
+        
+    def save_content(self, content: VideoContent) -> bool:
+        """
+        Save content to storage
+        
+        Args:
+            content (VideoContent): Content to save
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        return self._save_content(content)
+        
+    def _download_video(self, content: VideoContent) -> Optional[str]:
+        """
+        Download video from source to temporary file
+        
+        Args:
+            content (VideoContent): Content to download
+            
+        Returns:
+            str: Path to downloaded file or None on error
+        """
+        source_type = content.source.source_type
+        
+        if source_type == 'redtube':
+            # For RedTube, we need to extract the video URL from the embed page
+            # This is a simplified implementation for demonstration
+            try:
+                # Generate a temporary file path
+                temp_file = os.path.join(self.temp_dir, f"{content.id}.mp4")
+                
+                # Simulate download - in a real implementation, we would:
+                # 1. Fetch the embed page
+                # 2. Extract the video URL
+                # 3. Download the video using requests
+                logger.info(f"Downloading video from {source_type}: {content.source.source_id}")
+                
+                # For demonstration purposes only - this will not actually download a video:
+                # In a real implementation, you'd fetch the actual video and save it
+                with open(temp_file, 'w') as f:
+                    f.write("DEMO VIDEO CONTENT")
+                    
+                return temp_file
+                
+            except Exception as e:
+                logger.error(f"Error downloading video: {e}")
+                return None
+        else:
+            logger.error(f"Unsupported source type for download: {source_type}")
+            return None
+            
+    def _upload_to_provider(self, file_path: str, content: VideoContent, provider: HostingProvider) -> Optional[HostedVideo]:
+        """
+        Upload a video file to a specific hosting provider
+        
+        Args:
+            file_path (str): Path to the video file
+            content (VideoContent): Content information
+            provider (HostingProvider): Hosting provider
+            
+        Returns:
+            HostedVideo: Hosted video information or None on error
+        """
+        if provider == HostingProvider.STREAMTAPE:
+            return self.streamtape.upload_and_monetize(file_path, content.metadata.title)
+        elif provider == HostingProvider.DOODSTREAM:
+            return self.doodstream.upload_and_process(file_path)
+        else:
+            logger.error(f"Unsupported hosting provider: {provider}")
+            return None
+            
+    def _save_content(self, content: VideoContent) -> bool:
+        """
+        Save content data to file
+        
+        Args:
+            content (VideoContent): Content to save
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            # Generate file path
+            file_path = os.path.join(self.data_dir, f"{content.id}.json")
+            
+            # Convert to JSON and save
+            with open(file_path, 'w') as f:
+                f.write(content.to_json())
+                
+            return True
+        except Exception as e:
+            logger.error(f"Error saving content: {e}")
+            return False
+            
+    def _load_content(self, content_id: str) -> Optional[VideoContent]:
+        """
+        Load content data from file
+        
+        Args:
+            content_id (str): Content ID
+            
+        Returns:
+            VideoContent: Content object or None if not found
+        """
+        try:
+            # Generate file path
+            file_path = os.path.join(self.data_dir, f"{content_id}.json")
+            
+            # Check if file exists
+            if not os.path.exists(file_path):
+                logger.error(f"Content file not found: {file_path}")
+                return None
+                
+            # Load from JSON
+            with open(file_path, 'r') as f:
+                return VideoContent.from_json(f.read())
+                
+        except Exception as e:
+            logger.error(f"Error loading content: {e}")
+            return None

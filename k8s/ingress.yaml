@@ -1,17 +1,23 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: app-ingress
+  name: vibestream-ingress
+  labels:
+    app: vibestream
   annotations:
     kubernetes.io/ingress.class: "nginx"
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "180"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "180"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "180"
 spec:
   tls:
   - hosts:
     - api.vibestream.com
     - vibestream.com
+    - admin.vibestream.com
     secretName: vibestream-tls
   rules:
   - host: vibestream.com
@@ -21,7 +27,7 @@ spec:
         pathType: Prefix
         backend:
           service:
-            name: frontend
+            name: vibestream-frontend
             port:
               number: 80
   - host: api.vibestream.com
@@ -31,6 +37,16 @@ spec:
         pathType: Prefix
         backend:
           service:
-            name: backend
+            name: vibestream-api
+            port:
+              number: 80
+  - host: admin.vibestream.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: vibestream-api
             port:
               number: 80

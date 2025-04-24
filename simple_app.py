@@ -17,7 +17,7 @@ app.secret_key = os.environ.get("SESSION_SECRET", "vibestream_secret_key")
 
 # Set up API routes
 try:
-    from api_routes import api
+    from api import api
     app.register_blueprint(api)
     logger.info("API routes registered")
 except ImportError as e:

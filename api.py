@@ -1,339 +1,339 @@
 """
-VibeStream - API Routes
+VibeStream - API Routes Blueprint
+This module defines Flask API routes for video upload, import, and monetization
 """
-import math
-from datetime import datetime
-from flask import Blueprint, jsonify, request, current_app
-from sqlalchemy import desc, func, or_
-from flask_login import login_required, current_user
-from models import db, Video, Category, ProcessingQueue, VideoMonetization
+import os
+import logging
+import tempfile
+import uuid
+import json
+from flask import Blueprint, request, jsonify, current_app
+from werkzeug.utils import secure_filename
 
-# Create blueprint
-api_bp = Blueprint('api', __name__, url_prefix='/api')
+# Import Crux framework
+from crux.crux_manager import CruxManager
+from crux.processors.video_upload_processor import VideoFileProcessor
+from crux.models.content import HostingProvider, VideoSource
 
+# Configure logging
+logger = logging.getLogger(__name__)
 
-@api_bp.route('/videos', methods=['GET'])
-def get_videos():
-    """Get a list of videos with pagination and filtering"""
-    page = request.args.get('page', 1, type=int)
-    per_page = min(request.args.get('per_page', 24, type=int), 100)  # Cap at 100
-    category_id = request.args.get('category_id', type=int)
+# Create Blueprint
+api = Blueprint('api', __name__, url_prefix='/api')
+
+# Initialize Crux manager with configuration
+crux_manager = None
+video_processor = None
+
+def get_crux_manager():
+    """Get or create a Crux manager instance"""
+    global crux_manager, video_processor
     
-    query = Video.query.filter(Video.is_active == True)
+    if crux_manager is None:
+        # Initialize with configuration from environment variables
+        config = {
+            'STREAMTAPE_LOGIN': os.environ.get('STREAMTAPE_LOGIN', ''),
+            'STREAMTAPE_KEY': os.environ.get('STREAMTAPE_KEY', ''),
+            'DOODSTREAM_API_KEY': os.environ.get('DOODSTREAM_API_KEY', ''),
+            'REDTUBE_API_KEY': os.environ.get('REDTUBE_API_KEY', ''),
+            'REQUEST_DELAY': int(os.environ.get('REQUEST_DELAY', 2))
+        }
+        
+        crux_manager = CruxManager(config)
+        video_processor = VideoFileProcessor(crux_manager, config)
+        
+    return crux_manager
+
+@api.route('/search', methods=['GET'])
+def search_videos():
+    """
+    Search for videos from external sources
     
-    # Apply category filter if provided
-    if category_id:
-        query = query.filter(Video.category_id == category_id)
+    Query parameters:
+    - q: Search query
+    - category: Video category
+    - tags: Comma-separated list of tags
+    - page: Page number (default: 1)
+    - limit: Results per page (default: 20)
+    """
+    query = request.args.get('q', '')
+    category = request.args.get('category', None)
+    tags_param = request.args.get('tags', None)
+    page = int(request.args.get('page', 1))
+    limit = int(request.args.get('limit', 20))
     
-    # Get total count and paginate
-    total = query.count()
-    videos = query.order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page)
+    # Parse tags from comma-separated string
+    tags = None
+    if tags_param:
+        tags = [tag.strip() for tag in tags_param.split(',')]
     
-    result = {
-        'items': [video_to_dict(video) for video in videos.items],
-        'page': page,
-        'per_page': per_page,
-        'total': total,
-        'total_pages': math.ceil(total / per_page)
+    # Get Crux manager
+    crux = get_crux_manager()
+    
+    # Search for videos
+    videos = crux.search_content(query, 'redtube', category, tags, page, limit)
+    
+    # Convert to JSON-serializable format
+    results = []
+    for video in videos:
+        results.append(video.to_dict())
+    
+    return jsonify({
+        'success': True,
+        'count': len(results),
+        'results': results
+    })
+
+@api.route('/import', methods=['POST'])
+def import_video():
+    """
+    Import a video from an external source
+    
+    Request body:
+    - video_id: Video ID
+    - source: Content source (default: redtube)
+    - providers: List of hosting providers (default: ["streamtape", "doodstream"])
+    """
+    data = request.json or {}
+    
+    video_id = data.get('video_id')
+    source = data.get('source', 'redtube')
+    providers = data.get('providers', ["streamtape", "doodstream"])
+    
+    if not video_id:
+        return jsonify({
+            'success': False,
+            'error': 'Missing video_id parameter'
+        }), 400
+    
+    # Get Crux manager
+    crux = get_crux_manager()
+    
+    # Get video by ID
+    content = crux.get_content_by_id(video_id, source)
+    
+    if not content:
+        return jsonify({
+            'success': False,
+            'error': f'Video not found with ID: {video_id}'
+        }), 404
+    
+    # Process the import
+    processor = video_processor
+    result = processor.process_url_import(content.source.source_url, providers)
+    
+    if result and result.get('success'):
+        return jsonify(result)
+    else:
+        error_msg = result.get('error', 'Unknown error during import')
+        return jsonify({
+            'success': False,
+            'error': error_msg
+        }), 500
+
+@api.route('/import/url', methods=['POST'])
+def import_video_by_url():
+    """
+    Import a video from an external URL
+    
+    Request body:
+    - url: Video URL
+    - providers: List of hosting providers (default: ["streamtape", "doodstream"])
+    """
+    data = request.json or {}
+    
+    url = data.get('url')
+    providers = data.get('providers', ["streamtape", "doodstream"])
+    
+    if not url:
+        return jsonify({
+            'success': False,
+            'error': 'Missing url parameter'
+        }), 400
+    
+    # Process the import
+    processor = video_processor or VideoFileProcessor(get_crux_manager())
+    result = processor.process_url_import(url, providers)
+    
+    if result and result.get('success'):
+        return jsonify(result)
+    else:
+        error_msg = result.get('error', 'Unknown error during import')
+        return jsonify({
+            'success': False,
+            'error': error_msg
+        }), 500
+
+def allowed_file(filename):
+    """Check if file has an allowed extension"""
+    allowed_extensions = {'mp4', 'avi', 'mov', 'mkv', 'webm'}
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in allowed_extensions
+
+@api.route('/upload', methods=['POST'])
+def upload_video():
+    """
+    Upload a video file
+    
+    Form data:
+    - file: Video file
+    - title: Video title
+    - description: Video description
+    - providers: Comma-separated list of hosting providers (default: "streamtape,doodstream")
+    """
+    # Check if the request has the file part
+    if 'file' not in request.files:
+        return jsonify({
+            'success': False,
+            'error': 'No file part in the request'
+        }), 400
+    
+    file = request.files['file']
+    
+    # Check if file is selected
+    if file.filename == '':
+        return jsonify({
+            'success': False,
+            'error': 'No file selected'
+        }), 400
+    
+    # Check if file has allowed extension
+    if not allowed_file(file.filename):
+        return jsonify({
+            'success': False,
+            'error': 'File type not allowed'
+        }), 400
+    
+    # Get metadata from form
+    title = request.form.get('title', file.filename)
+    description = request.form.get('description', '')
+    providers_param = request.form.get('providers', 'streamtape,doodstream')
+    
+    # Parse providers from comma-separated string
+    providers = [p.strip() for p in providers_param.split(',')]
+    
+    # Create metadata
+    metadata = {
+        'title': title,
+        'description': description,
+        'tags': request.form.get('tags', '').split(',') if request.form.get('tags') else [],
+        'categories': request.form.get('categories', '').split(',') if request.form.get('categories') else []
     }
     
-    return jsonify(result)
+    # Process upload with VideoFileProcessor
+    processor = video_processor or VideoFileProcessor(get_crux_manager())
+    
+    try:
+        # Save file to temporary location
+        temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(secure_filename(file.filename))[1])
+        file.save(temp_file.name)
+        temp_file.close()
+        
+        # Process the upload
+        result = processor.process_upload(temp_file.name, metadata, providers)
+        
+        # Clean up temporary file
+        os.unlink(temp_file.name)
+        
+        if result and result.get('success'):
+            return jsonify(result)
+        else:
+            error_msg = result.get('error', 'Unknown error during upload')
+            return jsonify({
+                'success': False,
+                'error': error_msg
+            }), 500
+            
+    except Exception as e:
+        logger.error(f"Error processing upload: {e}")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 
+@api.route('/status/<job_id>', methods=['GET'])
+def check_processing_status(job_id):
+    """
+    Check the status of a processing job
+    """
+    processor = video_processor or VideoFileProcessor(get_crux_manager())
+    status = processor.get_job_status(job_id)
+    
+    return jsonify(status)
 
-@api_bp.route('/videos/trending', methods=['GET'])
-def get_trending_videos():
-    """Get trending videos"""
-    page = request.args.get('page', 1, type=int)
-    per_page = min(request.args.get('per_page', 24, type=int), 100)  # Cap at 100
+@api.route('/monetize/<content_id>', methods=['POST'])
+def monetize_video(content_id):
+    """
+    Create monetized links for a video
+    """
+    data = request.json or {}
+    platforms = data.get('platforms', None)  # Optional list of specific platforms to monetize
     
-    query = Video.query.filter(Video.is_active == True, Video.is_trending == True)
+    crux = get_crux_manager()
     
-    # Get total count and paginate
-    total = query.count()
-    videos = query.order_by(desc(Video.views)).paginate(page=page, per_page=per_page)
+    # Generate monetization links
+    content = crux.generate_monetization_links(content_id, platforms)
     
-    result = {
-        'items': [video_to_dict(video) for video in videos.items],
-        'page': page,
-        'per_page': per_page,
-        'total': total,
-        'total_pages': math.ceil(total / per_page)
+    if not content:
+        return jsonify({
+            'success': False,
+            'error': f'Content not found: {content_id}'
+        }), 404
+    
+    # Extract monetization information
+    monetization_info = {}
+    for hosted_video in content.hosting_providers:
+        if hosted_video.monetized and hosted_video.monetization_links:
+            monetization_info[hosted_video.provider.value] = hosted_video.monetization_links
+    
+    return jsonify({
+        'success': True,
+        'content_id': content_id,
+        'monetization': monetization_info
+    })
+
+@api.route('/credentials/status', methods=['GET'])
+def get_credentials_status():
+    """
+    Check which API credentials are configured
+    """
+    status = {
+        'streamtape': bool(os.environ.get('STREAMTAPE_LOGIN') and os.environ.get('STREAMTAPE_KEY')),
+        'doodstream': bool(os.environ.get('DOODSTREAM_API_KEY')),
+        'redtube': bool(os.environ.get('REDTUBE_API_KEY'))
     }
     
-    return jsonify(result)
+    return jsonify({
+        'success': True,
+        'credentials': status
+    })
 
-
-@api_bp.route('/videos/newest', methods=['GET'])
-def get_newest_videos():
-    """Get newest videos"""
-    page = request.args.get('page', 1, type=int)
-    per_page = min(request.args.get('per_page', 24, type=int), 100)  # Cap at 100
-    
-    query = Video.query.filter(Video.is_active == True)
-    
-    # Get total count and paginate
-    total = query.count()
-    videos = query.order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page)
-    
-    result = {
-        'items': [video_to_dict(video) for video in videos.items],
-        'page': page,
-        'per_page': per_page,
-        'total': total,
-        'total_pages': math.ceil(total / per_page)
-    }
-    
-    return jsonify(result)
-
-
-@api_bp.route('/videos/featured', methods=['GET'])
-def get_featured_videos():
-    """Get featured videos"""
-    page = request.args.get('page', 1, type=int)
-    per_page = min(request.args.get('per_page', 8, type=int), 100)  # Cap at 100
-    
-    query = Video.query.filter(Video.is_active == True, Video.is_featured == True)
-    
-    # Get total count and paginate
-    total = query.count()
-    videos = query.order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page)
-    
-    result = {
-        'items': [video_to_dict(video) for video in videos.items],
-        'page': page,
-        'per_page': per_page,
-        'total': total,
-        'total_pages': math.ceil(total / per_page)
-    }
-    
-    return jsonify(result)
-
-
-@api_bp.route('/videos/<int:video_id>', methods=['GET'])
-def get_video(video_id):
-    """Get a specific video by ID"""
-    video = Video.query.filter_by(id=video_id, is_active=True).first_or_404()
-    
-    # Increment view count (in a real app, this should be done more carefully)
-    video.views += 1
-    db.session.commit()
-    
-    return jsonify(video_to_dict(video, include_related=True))
-
-
-@api_bp.route('/videos/<int:video_id>/related', methods=['GET'])
-def get_related_videos(video_id):
-    """Get related videos"""
-    limit = min(request.args.get('limit', 8, type=int), 20)  # Cap at 20
-    category_id = request.args.get('category_id', type=int)
-    
-    video = Video.query.get_or_404(video_id)
-    
-    # If category_id is not provided, use the video's category
-    if not category_id and video.category_id:
-        category_id = video.category_id
-    
-    query = Video.query.filter(
-        Video.is_active == True,
-        Video.id != video_id  # Exclude current video
-    )
-    
-    if category_id:
-        query = query.filter(Video.category_id == category_id)
-    
-    # Get related videos
-    related_videos = query.order_by(func.random()).limit(limit).all()
-    
-    return jsonify([video_to_dict(v) for v in related_videos])
-
-
-@api_bp.route('/videos/<int:video_id>/like', methods=['POST'])
-def like_video(video_id):
-    """Increment like count for a video"""
-    video = Video.query.get_or_404(video_id)
-    
-    # Increment like count (in a real app, this should track users)
-    video.likes += 1
-    db.session.commit()
-    
-    return jsonify({'success': True, 'likes': video.likes})
-
-
-@api_bp.route('/categories', methods=['GET'])
+@api.route('/categories', methods=['GET'])
 def get_categories():
-    """Get list of categories"""
-    categories = Category.query.filter_by(is_active=True).all()
-    return jsonify([category_to_dict(c) for c in categories])
-
-
-@api_bp.route('/categories/<string:slug>', methods=['GET'])
-def get_category(slug):
-    """Get a specific category by slug"""
-    category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
-    return jsonify(category_to_dict(category))
-
-
-@api_bp.route('/categories/<string:slug>/videos', methods=['GET'])
-def get_category_videos(slug):
-    """Get videos in a specific category"""
-    category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
+    """
+    Get list of available video categories
+    """
+    crux = get_crux_manager()
+    categories = crux.get_categories('redtube')
     
-    page = request.args.get('page', 1, type=int)
-    per_page = min(request.args.get('per_page', 24, type=int), 100)  # Cap at 100
-    
-    query = Video.query.filter_by(category_id=category.id, is_active=True)
-    
-    # Get total count and paginate
-    total = query.count()
-    videos = query.order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page)
-    
-    result = {
-        'items': [video_to_dict(video) for video in videos.items],
-        'page': page,
-        'per_page': per_page,
-        'total': total,
-        'total_pages': math.ceil(total / per_page)
-    }
-    
-    return jsonify(result)
+    return jsonify({
+        'success': True,
+        'categories': categories
+    })
 
-
-@api_bp.route('/search', methods=['GET'])
-def search():
-    """Search for videos"""
-    query_term = request.args.get('q', '')
-    if not query_term:
-        return jsonify({'error': 'No search query provided'}), 400
+@api.route('/tags', methods=['GET'])
+def get_tags():
+    """
+    Get list of available video tags
     
-    page = request.args.get('page', 1, type=int)
-    per_page = min(request.args.get('per_page', 24, type=int), 100)  # Cap at 100
+    Query parameters:
+    - category: Optional category to filter tags
+    """
+    category = request.args.get('category', None)
     
-    # Search in title and tags
-    search_query = Video.query.filter(
-        Video.is_active == True,
-        or_(
-            Video.title.ilike(f'%{query_term}%'),
-            Video.tags.ilike(f'%{query_term}%')
-        )
-    )
+    crux = get_crux_manager()
+    tags = crux.get_tags('redtube', category)
     
-    # Get total count and paginate
-    total = search_query.count()
-    videos = search_query.order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page)
-    
-    result = {
-        'items': [video_to_dict(video) for video in videos.items],
-        'page': page,
-        'per_page': per_page,
-        'total': total,
-        'total_pages': math.ceil(total / per_page)
-    }
-    
-    return jsonify(result)
-
-
-# Admin API endpoints
-@api_bp.route('/admin/fetch-videos', methods=['POST'])
-@login_required
-def admin_fetch_videos():
-    """Manually trigger video fetching"""
-    if not current_user.is_admin:
-        return jsonify({'error': 'Admin access required'}), 403
-    
-    # This would normally call a background task
-    # For now, just return success
-    return jsonify({'success': True, 'message': 'Video fetching initiated'})
-
-
-@api_bp.route('/admin/process-queue', methods=['POST'])
-@login_required
-def admin_process_queue():
-    """Manually trigger queue processing"""
-    if not current_user.is_admin:
-        return jsonify({'error': 'Admin access required'}), 403
-    
-    # This would normally call a background task
-    # For now, just return success
-    return jsonify({'success': True, 'message': 'Queue processing initiated'})
-
-
-# Helper functions
-def video_to_dict(video, include_related=False):
-    """Convert Video model to dictionary"""
-    result = {
-        'id': video.id,
-        'source_id': video.source_id,
-        'source_platform': video.source_platform,
-        'title': video.title,
-        'duration': video.duration,
-        'thumbnail_url': video.thumbnail_url,
-        'streamtape_url': video.streamtape_url,
-        'streamtape_id': video.streamtape_id,
-        'category_id': video.category_id,
-        'tags': video.get_tags() if hasattr(video, 'get_tags') and callable(video.get_tags) else [],
-        'views': video.views,
-        'likes': video.likes,
-        'created_at': video.created_at.isoformat(),
-        'is_active': video.is_active,
-        'is_featured': video.is_featured,
-        'is_trending': video.is_trending,
-        'seo_title': video.seo_title,
-        'seo_description': video.seo_description,
-        'get_slug': video.get_slug() if hasattr(video, 'get_slug') and callable(video.get_slug) else '',
-    }
-    
-    # Include related objects if requested
-    if include_related:
-        if video.category:
-            result['category'] = category_to_dict(video.category)
-        
-        # Include monetization
-        monetizations = []
-        for m in video.monetizations:
-            monetization = {
-                'id': m.id,
-                'video_id': m.video_id,
-                'monetization_type': m.monetization_type,
-                'ad_frequency': m.ad_frequency,
-                'is_active': m.is_active,
-                'created_at': m.created_at.isoformat(),
-                'updated_at': m.updated_at.isoformat(),
-            }
-            
-            if m.primary_link:
-                monetization['primary_link'] = {
-                    'id': m.primary_link.id,
-                    'name': m.primary_link.name,
-                    'base_url': m.primary_link.base_url,
-                    'affiliate_id': m.primary_link.affiliate_id,
-                    'is_active': m.primary_link.is_active,
-                    'get_redirect_url': m.primary_link.get_redirect_url(source_video_id=video.id)
-                }
-            
-            if m.secondary_link:
-                monetization['secondary_link'] = {
-                    'id': m.secondary_link.id,
-                    'name': m.secondary_link.name,
-                    'base_url': m.secondary_link.base_url,
-                    'affiliate_id': m.secondary_link.affiliate_id,
-                    'is_active': m.secondary_link.is_active,
-                    'get_redirect_url': m.secondary_link.get_redirect_url(source_video_id=video.id)
-                }
-            
-            monetizations.append(monetization)
-        
-        result['monetizations'] = monetizations
-    
-    return result
-
-
-def category_to_dict(category):
-    """Convert Category model to dictionary"""
-    return {
-        'id': category.id,
-        'name': category.name,
-        'slug': category.slug,
-        'description': category.description,
-        'is_active': category.is_active,
-        'created_at': category.created_at.isoformat()
-    }
+    return jsonify({
+        'success': True,
+        'tags': tags
+    })
