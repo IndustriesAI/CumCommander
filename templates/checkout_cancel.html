@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Canceled - PoE AI Bot</title>
+    <meta name="description" content="Your payment was canceled.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f9f9f9;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+        
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 2rem;
+            background-color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #6a11cb;
+            text-decoration: none;
+        }
+        
+        .nav-links {
+            display: flex;
+            gap: 1.5rem;
+        }
+        
+        .nav-link {
+            color: #333;
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+        
+        .nav-link:hover {
+            color: #6a11cb;
+        }
+        
+        .cancel-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 3rem 2rem;
+            text-align: center;
+        }
+        
+        .cancel-icon {
+            width: 120px;
+            height: 120px;
+            background: #f2f2f2;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2rem;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+        }
+        
+        .cancel-icon svg {
+            width: 60px;
+            height: 60px;
+            fill: #999;
+        }
+        
+        .cancel-title {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 1rem;
+        }
+        
+        .cancel-message {
+            font-size: 1.25rem;
+            color: #666;
+            max-width: 600px;
+            margin-bottom: 2rem;
+            line-height: 1.6;
+        }
+        
+        .pricing-container {
+            background-color: white;
+            border-radius: 12px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            max-width: 600px;
+            width: 100%;
+        }
+        
+        .pricing-container h3 {
+            font-size: 1.5rem;
+            color: #333;
+            margin-top: 0;
+            margin-bottom: 1.5rem;
+        }
+        
+        .pricing-options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+        
+        .pricing-option {
+            border: 1px solid #eaeaea;
+            border-radius: 8px;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .option-name {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 0.5rem;
+        }
+        
+        .option-price {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #6a11cb;
+            margin-bottom: 1rem;
+        }
+        
+        .option-price span {
+            font-size: 1rem;
+            font-weight: 400;
+            color: #999;
+        }
+        
+        .option-features {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 1.5rem;
+            text-align: left;
+            flex-grow: 1;
+        }
+        
+        .option-feature {
+            display: flex;
+            align-items: center;
+            margin-bottom: 0.5rem;
+            color: #555;
+            font-size: 0.9rem;
+        }
+        
+        .option-feature svg {
+            width: 16px;
+            height: 16px;
+            fill: #6a11cb;
+            margin-right: 0.5rem;
+            flex-shrink: 0;
+        }
+        
+        .option-button {
+            display: inline-block;
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            color: white;
+            text-decoration: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 30px;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+            text-align: center;
+        }
+        
+        .option-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(106, 17, 203, 0.3);
+        }
+        
+        .actions {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .button {
+            display: inline-block;
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            color: white;
+            text-decoration: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 30px;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(106, 17, 203, 0.3);
+        }
+        
+        .button-secondary {
+            display: inline-block;
+            background: white;
+            color: #6a11cb;
+            text-decoration: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 30px;
+            font-weight: 600;
+            border: 2px solid #6a11cb;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .button-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(106, 17, 203, 0.2);
+        }
+        
+        .footer {
+            background-color: #333;
+            color: white;
+            padding: 1.5rem;
+            text-align: center;
+        }
+        
+        .footer p {
+            margin: 0;
+            opacity: 0.8;
+        }
+        
+        /* Responsive design */
+        @media (max-width: 768px) {
+            .cancel-title {
+                font-size: 2rem;
+            }
+            
+            .cancel-message {
+                font-size: 1.1rem;
+            }
+            
+            .pricing-container {
+                padding: 1.5rem;
+            }
+            
+            .pricing-options {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .header {
+                flex-direction: column;
+                gap: 1rem;
+                padding: 1rem;
+            }
+            
+            .cancel-icon {
+                width: 100px;
+                height: 100px;
+            }
+            
+            .cancel-icon svg {
+                width: 50px;
+                height: 50px;
+            }
+            
+            .cancel-title {
+                font-size: 1.75rem;
+            }
+            
+            .actions {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <a href="/" class="logo">PoE AI Bot</a>
+        <nav class="nav-links">
+            <a href="/" class="nav-link">Home</a>
+            <a href="/personas" class="nav-link">Personas</a>
+            <a href="/premium" class="nav-link">Premium</a>
+            <a href="/chat" class="nav-link">Chat</a>
+        </nav>
+    </header>
+
+    <div class="cancel-container">
+        <div class="cancel-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <path d="M0 0h24v24H0z" fill="none"/>
+                <path d="M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.59-13L12 10.59 8.41 7 7 8.41 10.59 12 7 15.59 8.41 17 12 13.41 15.59 17 17 15.59 13.41 12 17 8.41z"/>
+            </svg>
+        </div>
+        
+        <h1 class="cancel-title">Payment Canceled</h1>
+        <p class="cancel-message">
+            Your payment was canceled and you have not been charged. You can still enjoy our free features or try again when you're ready to upgrade to premium.
+        </p>
+        
+        <div class="pricing-container">
+            <h3>Premium Plans</h3>
+            <div class="pricing-options">
+                <div class="pricing-option">
+                    <div class="option-name">Monthly</div>
+                    <div class="option-price">$9.99 <span>/month</span></div>
+                    <ul class="option-features">
+                        <li class="option-feature">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                <path d="M0 0h24v24H0z" fill="none"/>
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                            Access to CumCommander Pro
+                        </li>
+                        <li class="option-feature">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                <path d="M0 0h24v24H0z" fill="none"/>
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                            No content restrictions
+                        </li>
+                        <li class="option-feature">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                <path d="M0 0h24v24H0z" fill="none"/>
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                            Priority support
+                        </li>
+                    </ul>
+                    <a href="/api/payment/create-checkout-session?plan=monthly" class="option-button">Choose Plan</a>
+                </div>
+                
+                <div class="pricing-option">
+                    <div class="option-name">Annual <span style="color: #ff5e00; font-size: 0.8rem; font-weight: 700;">SAVE 20%</span></div>
+                    <div class="option-price">$95.88 <span>/year</span></div>
+                    <ul class="option-features">
+                        <li class="option-feature">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                <path d="M0 0h24v24H0z" fill="none"/>
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                            All monthly features
+                        </li>
+                        <li class="option-feature">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                <path d="M0 0h24v24H0z" fill="none"/>
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                            Exclusive prompt packs
+                        </li>
+                        <li class="option-feature">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                <path d="M0 0h24v24H0z" fill="none"/>
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                            Early access to new features
+                        </li>
+                    </ul>
+                    <a href="/api/payment/create-checkout-session?plan=annual" class="option-button">Choose Plan</a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="actions">
+            <a href="/chat" class="button">Continue with Free Version</a>
+            <a href="/" class="button-secondary">Return to Home</a>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <p>&copy; 2025 PoE AI Bot Integration. All rights reserved.</p>
+    </footer>
+</body>
+</html>

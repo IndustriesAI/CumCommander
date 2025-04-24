@@ -36,4 +36,5 @@ dependencies = [
     "python-dotenv>=1.1.0",
     "celery>=5.5.1",
     "python-jose>=3.4.0",
+    "flask-cors>=5.0.1",
 ]
