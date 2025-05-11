@@ -2,14 +2,13 @@ modules = ["python-3.11", "nodejs-20", "python3"]
 
 [nix]
 channel = "stable-24_05"
-packages = ["jq", "libxcrypt", "openssl", "postgresql"]
+packages = ["jq", "libxcrypt", "openssl", "postgresql", "lsof"]
 
 [deployment]
 deploymentTarget = "autoscale"
 run = ["gunicorn", "--bind", "0.0.0.0:5000", "main:app"]
 
 [workflows]
-runButton = "Project"
 
 [[workflows.workflow]]
 name = "Project"
@@ -50,3 +49,8 @@ args = "npm run dev"
 
 [[ports]]
 localPort = 5000
+externalPort = 3000
+
+[[ports]]
+localPort = 5001
+externalPort = 80
