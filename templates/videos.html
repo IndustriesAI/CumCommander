@@ -3,29 +3,81 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<div class="container">
-    <h1 class="mb-4">All Videos</h1>
-    <div class="row">
-        {% for video in videos %}
-        <div class="col-md-4 mb-4">
-            <div class="card h-100">
-                <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="{{ video.title }}">
-                <div class="card-body">
-                    <h5 class="card-title">{{ video.title }}</h5>
-                    <p class="card-text">{{ video.description|truncate(100) }}</p>
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div class="btn-group">
-                            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">Watch</a>
-                        </div>
-                        <div>
-                            <small class="text-muted me-2">{{ video.views }} views</small>
-                            <small class="text-muted">{{ video.likes }} likes</small>
-                        </div>
-                    </div>
-                </div>
+<section class="videos-section">
+    <div class="container">
+        <h1 class="page-title">All Videos</h1>
+        
+        <div class="filters">
+            <div class="search-bar">
+                <form action="{{ url_for('videos') }}" method="get">
+                    <input type="text" name="search" placeholder="Search videos...">
+                    <button type="submit" class="search-btn">
+                        <i data-feather="search"></i>
+                    </button>
+                </form>
+            </div>
+            <div class="sort-options">
+                <label for="sort">Sort by:</label>
+                <select id="sort" name="sort">
+                    <option value="newest">Newest</option>
+                    <option value="popular">Most Popular</option>
+                    <option value="trending">Trending</option>
+                </select>
             </div>
         </div>
-        {% endfor %}
+        
+        <div class="video-grid large-grid">
+            {% for video in videos %}
+            <div class="video-card">
+                <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumbnail">
+                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                    <div class="video-info-overlay">
+                        <div class="video-views">
+                            <i data-feather="eye"></i>
+                            <span>{{ video.views }}</span>
+                        </div>
+                        <div class="video-likes">
+                            <i data-feather="heart"></i>
+                            <span>{{ video.likes }}</span>
+                        </div>
+                    </div>
+                </a>
+                <div class="video-info">
+                    <h3 class="video-title">
+                        <a href="{{ url_for('video_detail', video_id=video.id) }}">{{ video.title }}</a>
+                    </h3>
+                    <p class="video-description">{{ video.description[:100] }}{% if video.description|length > 100 %}...{% endif %}</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        
+        <div class="pagination">
+            <a href="#" class="pagination-prev disabled">
+                <i data-feather="chevron-left"></i> Previous
+            </a>
+            <div class="pagination-numbers">
+                <a href="#" class="active">1</a>
+                <a href="#">2</a>
+                <a href="#">3</a>
+                <span>...</span>
+                <a href="#">10</a>
+            </div>
+            <a href="#" class="pagination-next">
+                Next <i data-feather="chevron-right"></i>
+            </a>
+        </div>
     </div>
-</div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Initialize sort select
+    const sortSelect = document.getElementById('sort');
+    sortSelect.addEventListener('change', function() {
+        // You can implement sorting with AJAX here
+        console.log('Sorting by:', this.value);
+    });
+</script>
 {% endblock %}

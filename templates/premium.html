@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-10">
+            <div class="card shadow-lg border-0 my-5">
+                <div class="card-body p-5">
+                    <h1 class="text-center mb-4">VibeStream Premium</h1>
+                    
+                    <div class="row mb-5">
+                        <div class="col-md-6">
+                            <div class="premium-features">
+                                <h3>Premium Benefits</h3>
+                                <ul class="list-group list-group-flush mt-3">
+                                    <li class="list-group-item bg-transparent"><i class="fas fa-check text-success me-2"></i> Unlimited access to all videos</li>
+                                    <li class="list-group-item bg-transparent"><i class="fas fa-check text-success me-2"></i> No advertisements</li>
+                                    <li class="list-group-item bg-transparent"><i class="fas fa-check text-success me-2"></i> Download videos for offline viewing</li>
+                                    <li class="list-group-item bg-transparent"><i class="fas fa-check text-success me-2"></i> Access to exclusive premium content</li>
+                                    <li class="list-group-item bg-transparent"><i class="fas fa-check text-success me-2"></i> Early access to new releases</li>
+                                    <li class="list-group-item bg-transparent"><i class="fas fa-check text-success me-2"></i> Priority customer support</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="premium-pricing text-center p-4 border rounded bg-light">
+                                <h4>Premium Monthly Subscription</h4>
+                                <div class="pricing-amount my-4">
+                                    <span class="display-4">$9.99</span>
+                                    <span class="text-muted">/month</span>
+                                </div>
+                                <p class="text-muted mb-4">Auto-renews monthly. Cancel anytime.</p>
+                                
+                                <form action="/create-checkout-session" method="POST">
+                                    <button type="submit" class="btn btn-primary btn-lg">Subscribe Now</button>
+                                </form>
+                                
+                                <div class="mt-3">
+                                    <img src="https://stripe.com/img/v3/home/social-tiles/checkout.jpg" alt="Secure payment with Stripe" class="img-fluid rounded" style="max-width: 200px;">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="faq-section">
+                        <h3 class="mb-4">Frequently Asked Questions</h3>
+                        
+                        <div class="accordion" id="premiumFaq">
+                            <div class="accordion-item">
+                                <h2 class="accordion-header" id="heading1">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse1" aria-expanded="false" aria-controls="collapse1">
+                                        Can I cancel my subscription at any time?
+                                    </button>
+                                </h2>
+                                <div id="collapse1" class="accordion-collapse collapse" aria-labelledby="heading1" data-bs-parent="#premiumFaq">
+                                    <div class="accordion-body">
+                                        Yes, you can cancel your subscription at any time. Your premium access will continue until the end of your current billing period.
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="accordion-item">
+                                <h2 class="accordion-header" id="heading2">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse2" aria-expanded="false" aria-controls="collapse2">
+                                        Will I be charged immediately?
+                                    </button>
+                                </h2>
+                                <div id="collapse2" class="accordion-collapse collapse" aria-labelledby="heading2" data-bs-parent="#premiumFaq">
+                                    <div class="accordion-body">
+                                        Yes, your card will be charged immediately upon subscription confirmation. The next billing date will be one month from today.
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="accordion-item">
+                                <h2 class="accordion-header" id="heading3">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse3" aria-expanded="false" aria-controls="collapse3">
+                                        Can I download videos on multiple devices?
+                                    </button>
+                                </h2>
+                                <div id="collapse3" class="accordion-collapse collapse" aria-labelledby="heading3" data-bs-parent="#premiumFaq">
+                                    <div class="accordion-body">
+                                        Yes, with your premium subscription, you can download videos on up to 3 devices simultaneously.
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="accordion-item">
+                                <h2 class="accordion-header" id="heading4">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse4" aria-expanded="false" aria-controls="collapse4">
+                                        What payment methods do you accept?
+                                    </button>
+                                </h2>
+                                <div id="collapse4" class="accordion-collapse collapse" aria-labelledby="heading4" data-bs-parent="#premiumFaq">
+                                    <div class="accordion-body">
+                                        We accept all major credit cards, including Visa, MasterCard, American Express, and Discover. We also accept PayPal payments.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Add font awesome for the icons
+    const link = document.createElement('link');
+    link.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+</script>
+{% endblock %}

@@ -1,172 +1,27 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Error {{ code }} - PoE AI Bot</title>
-    <meta name="description" content="Something went wrong.">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/styles.css">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            margin: 0;
-            padding: 0;
-            background-color: #f9f9f9;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-        }
-        
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 1rem 2rem;
-            background-color: white;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        
-        .logo {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: #6a11cb;
-            text-decoration: none;
-        }
-        
-        .nav-links {
-            display: flex;
-            gap: 1.5rem;
-        }
-        
-        .nav-link {
-            color: #333;
-            text-decoration: none;
-            font-weight: 500;
-            transition: color 0.2s;
-        }
-        
-        .nav-link:hover {
-            color: #6a11cb;
-        }
-        
-        .error-container {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem;
-            text-align: center;
-        }
-        
-        .error-code {
-            font-size: 8rem;
-            font-weight: 700;
-            color: #6a11cb;
-            margin: 0;
-            line-height: 1;
-        }
-        
-        .error-message {
-            font-size: 2rem;
-            color: #333;
-            margin: 1rem 0 2rem;
-        }
-        
-        .error-description {
-            font-size: 1.25rem;
-            color: #666;
-            max-width: 600px;
-            margin-bottom: 2rem;
-        }
-        
-        .button {
-            display: inline-block;
-            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
-            color: white;
-            text-decoration: none;
-            padding: 0.75rem 1.5rem;
-            border-radius: 30px;
-            font-weight: 600;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        
-        .button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(106, 17, 203, 0.3);
-        }
-        
-        .footer {
-            background-color: #333;
-            color: white;
-            padding: 1.5rem;
-            text-align: center;
-        }
-        
-        .footer p {
-            margin: 0;
-            opacity: 0.8;
-        }
-        
-        /* Responsive design */
-        @media (max-width: 768px) {
-            .error-code {
-                font-size: 6rem;
-            }
-            
-            .error-message {
-                font-size: 1.5rem;
-            }
-            
-            .error-description {
-                font-size: 1rem;
-            }
-        }
-        
-        @media (max-width: 480px) {
-            .header {
-                flex-direction: column;
-                gap: 1rem;
-                padding: 1rem;
-            }
-            
-            .error-code {
-                font-size: 4rem;
-            }
-        }
-    </style>
-</head>
-<body>
-    <header class="header">
-        <a href="/" class="logo">PoE AI Bot</a>
-        <nav class="nav-links">
-            <a href="/" class="nav-link">Home</a>
-            <a href="/personas" class="nav-link">Personas</a>
-            <a href="/premium" class="nav-link">Premium</a>
-            <a href="/chat" class="nav-link">Chat</a>
-        </nav>
-    </header>
+{% extends "base.html" %}
 
-    <div class="error-container">
-        <h1 class="error-code">{{ code }}</h1>
-        <h2 class="error-message">{{ message }}</h2>
-        
-        {% if code == 404 %}
-        <p class="error-description">
-            We couldn't find the page you were looking for. It might have been moved, deleted, or never existed in the first place.
-        </p>
-        {% else %}
-        <p class="error-description">
-            Something went wrong on our end. Our team has been notified and we're working to fix the issue.
-        </p>
-        {% endif %}
-        
-        <a href="/" class="button">Return to Home</a>
+{% block title %}Error {{ code }} - VibeStream{% endblock %}
+
+{% block content %}
+<section class="error-section">
+    <div class="container">
+        <div class="error-content">
+            <div class="error-code">{{ code }}</div>
+            <h1 class="error-title">{{ message }}</h1>
+            <p class="error-description">
+                {% if code == 404 %}
+                The page you are looking for might have been removed, had its name changed, or is temporarily unavailable.
+                {% elif code == 500 %}
+                Something went wrong on our end. Please try again later or contact support if the problem persists.
+                {% else %}
+                An error occurred. Please try again or contact our support team.
+                {% endif %}
+            </p>
+            <div class="error-actions">
+                <a href="{{ url_for('index') }}" class="btn btn-primary">Back to Home</a>
+                <a href="#" class="btn btn-secondary">Contact Support</a>
+            </div>
+        </div>
     </div>
-
-    <footer class="footer">
-        <p>&copy; 2025 PoE AI Bot Integration. All rights reserved.</p>
-    </footer>
-</body>
-</html>
+</section>
+{% endblock %}

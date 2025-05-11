@@ -1,350 +1,44 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Payment Successful - PoE AI Bot</title>
-    <meta name="description" content="Your payment was successful. Welcome to premium!">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/styles.css">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            margin: 0;
-            padding: 0;
-            background-color: #f9f9f9;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-        }
-        
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 1rem 2rem;
-            background-color: white;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        
-        .logo {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: #6a11cb;
-            text-decoration: none;
-        }
-        
-        .nav-links {
-            display: flex;
-            gap: 1.5rem;
-        }
-        
-        .nav-link {
-            color: #333;
-            text-decoration: none;
-            font-weight: 500;
-            transition: color 0.2s;
-        }
-        
-        .nav-link:hover {
-            color: #6a11cb;
-        }
-        
-        .success-container {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 3rem 2rem;
-            text-align: center;
-        }
-        
-        .success-icon {
-            width: 120px;
-            height: 120px;
-            background: linear-gradient(135deg, #57bd84 0%, #2ea65a 100%);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 2rem;
-            box-shadow: 0 8px 16px rgba(46, 166, 90, 0.3);
-        }
-        
-        .success-icon svg {
-            width: 60px;
-            height: 60px;
-            fill: white;
-        }
-        
-        .success-title {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: #333;
-            margin-bottom: 1rem;
-        }
-        
-        .success-message {
-            font-size: 1.25rem;
-            color: #666;
-            max-width: 600px;
-            margin-bottom: 2rem;
-            line-height: 1.6;
-        }
-        
-        .premium-features {
-            background-color: white;
-            border-radius: 12px;
-            padding: 2rem;
-            margin-bottom: 2rem;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-            max-width: 600px;
-            width: 100%;
-        }
-        
-        .premium-features h3 {
-            font-size: 1.5rem;
-            color: #333;
-            margin-top: 0;
-            margin-bottom: 1.5rem;
-        }
-        
-        .feature-list {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            text-align: left;
-        }
-        
-        .feature-item {
-            display: flex;
-            align-items: center;
-            margin-bottom: 1rem;
-        }
-        
-        .feature-icon {
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-right: 1rem;
-            flex-shrink: 0;
-        }
-        
-        .feature-icon svg {
-            width: 14px;
-            height: 14px;
-            fill: white;
-        }
-        
-        .feature-text {
-            color: #555;
-            font-size: 1rem;
-            line-height: 1.4;
-        }
-        
-        .actions {
-            display: flex;
-            gap: 1rem;
-            margin-top: 1rem;
-        }
-        
-        .button {
-            display: inline-block;
-            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
-            color: white;
-            text-decoration: none;
-            padding: 0.75rem 1.5rem;
-            border-radius: 30px;
-            font-weight: 600;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        
-        .button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(106, 17, 203, 0.3);
-        }
-        
-        .button-secondary {
-            display: inline-block;
-            background: white;
-            color: #6a11cb;
-            text-decoration: none;
-            padding: 0.75rem 1.5rem;
-            border-radius: 30px;
-            font-weight: 600;
-            border: 2px solid #6a11cb;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        
-        .button-secondary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(106, 17, 203, 0.2);
-        }
-        
-        .footer {
-            background-color: #333;
-            color: white;
-            padding: 1.5rem;
-            text-align: center;
-        }
-        
-        .footer p {
-            margin: 0;
-            opacity: 0.8;
-        }
-        
-        /* Responsive design */
-        @media (max-width: 768px) {
-            .success-title {
-                font-size: 2rem;
-            }
-            
-            .success-message {
-                font-size: 1.1rem;
-            }
-            
-            .premium-features {
-                padding: 1.5rem;
-            }
-        }
-        
-        @media (max-width: 480px) {
-            .header {
-                flex-direction: column;
-                gap: 1rem;
-                padding: 1rem;
-            }
-            
-            .success-icon {
-                width: 100px;
-                height: 100px;
-            }
-            
-            .success-icon svg {
-                width: 50px;
-                height: 50px;
-            }
-            
-            .success-title {
-                font-size: 1.75rem;
-            }
-            
-            .actions {
-                flex-direction: column;
-            }
-        }
-    </style>
-</head>
-<body>
-    <header class="header">
-        <a href="/" class="logo">PoE AI Bot</a>
-        <nav class="nav-links">
-            <a href="/" class="nav-link">Home</a>
-            <a href="/personas" class="nav-link">Personas</a>
-            <a href="/premium" class="nav-link">Premium</a>
-            <a href="/chat" class="nav-link">Chat</a>
-        </nav>
-    </header>
+{% extends "base.html" %}
 
-    <div class="success-container">
-        <div class="success-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0z" fill="none"/>
-                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-            </svg>
-        </div>
-        
-        <h1 class="success-title">Payment Successful!</h1>
-        <p class="success-message">
-            Thank you for upgrading to our premium plan. Your account has been activated with premium features and you now have access to all premium personas and content.
-        </p>
-        
-        <div class="premium-features">
-            <h3>Your Premium Benefits</h3>
-            <ul class="feature-list">
-                <li class="feature-item">
-                    <div class="feature-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                            <path d="M0 0h24v24H0z" fill="none"/>
-                            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                        </svg>
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-10">
+            <div class="card shadow-lg border-0 my-5">
+                <div class="card-body p-5 text-center">
+                    <i class="bi bi-check-circle-fill text-success" style="font-size: 5rem;"></i>
+                    <h1 class="mt-4 mb-4">Subscription Successful!</h1>
+                    <p class="lead">Thank you for subscribing to VibeStream Premium.</p>
+                    <p>Your premium subscription has been activated successfully. You now have access to all premium features and content.</p>
+                    
+                    <div class="my-5">
+                        <h4>What's included in your subscription:</h4>
+                        <ul class="list-group list-group-flush mt-3">
+                            <li class="list-group-item bg-transparent"><i class="bi bi-check text-success me-2"></i> Unlimited access to all videos</li>
+                            <li class="list-group-item bg-transparent"><i class="bi bi-check text-success me-2"></i> No advertisements</li>
+                            <li class="list-group-item bg-transparent"><i class="bi bi-check text-success me-2"></i> Download videos for offline viewing</li>
+                            <li class="list-group-item bg-transparent"><i class="bi bi-check text-success me-2"></i> Access to exclusive premium content</li>
+                            <li class="list-group-item bg-transparent"><i class="bi bi-check text-success me-2"></i> Early access to new releases</li>
+                            <li class="list-group-item bg-transparent"><i class="bi bi-check text-success me-2"></i> Priority customer support</li>
+                        </ul>
                     </div>
-                    <span class="feature-text">Access to CumCommander Pro with unlimited explicit content generation</span>
-                </li>
-                <li class="feature-item">
-                    <div class="feature-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                            <path d="M0 0h24v24H0z" fill="none"/>
-                            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                        </svg>
-                    </div>
-                    <span class="feature-text">Priority response times with faster AI processing</span>
-                </li>
-                <li class="feature-item">
-                    <div class="feature-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                            <path d="M0 0h24v24H0z" fill="none"/>
-                            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                        </svg>
-                    </div>
-                    <span class="feature-text">No content restrictions or limitations on generated materials</span>
-                </li>
-                <li class="feature-item">
-                    <div class="feature-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                            <path d="M0 0h24v24H0z" fill="none"/>
-                            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                        </svg>
-                    </div>
-                    <span class="feature-text">Downloadable prompt packs for specialized content creation</span>
-                </li>
-                <li class="feature-item">
-                    <div class="feature-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                            <path d="M0 0h24v24H0z" fill="none"/>
-                            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                        </svg>
-                    </div>
-                    <span class="feature-text">Premium support with 24/7 assistance</span>
-                </li>
-            </ul>
-        </div>
-        
-        <div class="actions">
-            <a href="/chat" class="button">Start Chatting Now</a>
-            <a href="/" class="button-secondary">Return to Home</a>
+                    
+                    <a href="/" class="btn btn-primary btn-lg">Start Watching</a>
+                </div>
+            </div>
         </div>
     </div>
+</div>
+{% endblock %}
 
-    <footer class="footer">
-        <p>&copy; 2025 PoE AI Bot Integration. All rights reserved.</p>
-    </footer>
-    
-    <script>
-        // When the page loads, check for query parameters
-        window.addEventListener('DOMContentLoaded', () => {
-            const urlParams = new URLSearchParams(window.location.search);
-            const sessionId = urlParams.get('session_id');
-            const userId = urlParams.get('user_id');
-            
-            // If session_id and user_id are present, call the API to activate the subscription
-            if (sessionId && userId) {
-                fetch(`/api/payment/subscription-success?session_id=${sessionId}&user_id=${userId}`)
-                    .then(response => response.json())
-                    .then(data => {
-                        console.log('Subscription activation result:', data);
-                        // You could add additional UI feedback based on the response
-                    })
-                    .catch(error => {
-                        console.error('Error activating subscription:', error);
-                    });
-            }
-        });
-    </script>
-</body>
-</html>
+{% block scripts %}
+<script>
+    // Add bootstrap icons for the icons
+    const link = document.createElement('link');
+    link.href = 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.0/font/bootstrap-icons.css';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+</script>
+{% endblock %}

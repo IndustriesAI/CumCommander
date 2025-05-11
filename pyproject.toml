@@ -37,4 +37,5 @@ dependencies = [
     "celery>=5.5.1",
     "python-jose>=3.4.0",
     "flask-cors>=5.0.1",
+    "stripe>=12.1.0",
 ]

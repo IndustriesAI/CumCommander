@@ -3,97 +3,137 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<div class="container">
-    <div class="row">
-        <div class="col-lg-8">
-            <!-- Video Player -->
-            <div class="video-player">
-                {% if video.url %}
-                <iframe width="100%" height="100%" src="{{ video.url }}" frameborder="0" allowfullscreen></iframe>
-                {% else %}
-                <div class="d-flex justify-content-center align-items-center h-100">
-                    <p>Video content unavailable</p>
+<section class="video-detail-section">
+    <div class="container">
+        <div class="video-detail-container">
+            <div class="video-player-container">
+                <div class="video-player">
+                    <iframe src="{{ video.url }}" frameborder="0" allowfullscreen></iframe>
                 </div>
-                {% endif %}
+                
+                <div class="video-actions">
+                    <div class="action-buttons">
+                        <button class="like-button" data-video-id="{{ video.id }}">
+                            <i data-feather="heart"></i>
+                            <span class="like-count">{{ video.likes }}</span>
+                        </button>
+                        <button class="share-button">
+                            <i data-feather="share-2"></i>
+                            <span>Share</span>
+                        </button>
+                        <button class="bookmark-button">
+                            <i data-feather="bookmark"></i>
+                            <span>Save</span>
+                        </button>
+                    </div>
+                    <div class="view-counter">
+                        <i data-feather="eye"></i>
+                        <span>{{ video.views }} views</span>
+                    </div>
+                </div>
+                
+                <div class="video-details">
+                    <h1 class="video-title">{{ video.title }}</h1>
+                    <div class="video-meta">
+                        <span class="upload-date">Uploaded on <time datetime="2025-01-01">January 1, 2025</time></span>
+                    </div>
+                    <div class="video-description">
+                        <p>{{ video.description }}</p>
+                    </div>
+                </div>
             </div>
             
-            <!-- Video Info -->
-            <h1>{{ video.title }}</h1>
-            <div class="video-stats">
-                <span><i class="bi bi-eye"></i> {{ video.views }} views</span>
-                <span><i class="bi bi-hand-thumbs-up"></i> <span id="likes-count">{{ video.likes }}</span> likes</span>
-            </div>
-            <hr>
-            
-            <!-- Video Description -->
-            <div class="mb-4">
-                <h5>Description</h5>
-                <p>{{ video.description }}</p>
-            </div>
-            
-            <!-- Action Buttons -->
-            <div class="d-flex mb-4">
-                <button id="like-button" class="btn btn-primary me-2" onclick="likeVideo({{ video.id }})">
-                    <i class="bi bi-hand-thumbs-up"></i> Like
-                </button>
-                <button class="btn btn-outline-primary me-2">
-                    <i class="bi bi-share"></i> Share
-                </button>
+            <div class="related-videos-sidebar">
+                <h3>Recommended Videos</h3>
+                <div class="related-videos-list">
+                    <!-- Sample related videos, replace with actual related videos logic -->
+                    <div class="related-video-item">
+                        <a href="#" class="related-thumbnail">
+                            <img src="https://via.placeholder.com/160x90.png?text=Related+Video" alt="Related Video">
+                        </a>
+                        <div class="related-info">
+                            <h4><a href="#">How to Maximize Video Engagement</a></h4>
+                            <div class="related-meta">
+                                <span>1.2K views</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="related-video-item">
+                        <a href="#" class="related-thumbnail">
+                            <img src="https://via.placeholder.com/160x90.png?text=Related+Video" alt="Related Video">
+                        </a>
+                        <div class="related-info">
+                            <h4><a href="#">Advanced Content Strategies</a></h4>
+                            <div class="related-meta">
+                                <span>845 views</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="related-video-item">
+                        <a href="#" class="related-thumbnail">
+                            <img src="https://via.placeholder.com/160x90.png?text=Related+Video" alt="Related Video">
+                        </a>
+                        <div class="related-info">
+                            <h4><a href="#">Video SEO Techniques for 2025</a></h4>
+                            <div class="related-meta">
+                                <span>2.5K views</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
         
-        <!-- Sidebar -->
-        <div class="col-lg-4">
-            <h4 class="mb-3">Similar Videos</h4>
-            <!-- These would be dynamically populated with related videos, using example placeholder for now -->
-            <div class="card mb-3">
-                <div class="row g-0">
-                    <div class="col-4">
-                        <img src="https://via.placeholder.com/100x75" class="img-fluid rounded-start" alt="Video thumbnail">
-                    </div>
-                    <div class="col-8">
-                        <div class="card-body p-2">
-                            <h6 class="card-title">Related Video Title</h6>
-                            <p class="card-text"><small class="text-muted">10K views</small></p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="card mb-3">
-                <div class="row g-0">
-                    <div class="col-4">
-                        <img src="https://via.placeholder.com/100x75" class="img-fluid rounded-start" alt="Video thumbnail">
-                    </div>
-                    <div class="col-8">
-                        <div class="card-body p-2">
-                            <h6 class="card-title">Another Related Video</h6>
-                            <p class="card-text"><small class="text-muted">5K views</small></p>
-                        </div>
-                    </div>
+        <div class="monetization-section">
+            <div class="monetization-banner">
+                <div class="banner-content">
+                    <h3>Premium Content Access</h3>
+                    <p>Unlock unlimited access to premium videos and advanced features.</p>
+                    <a href="#" class="btn btn-primary">Upgrade Now</a>
                 </div>
             </div>
         </div>
     </div>
-</div>
+</section>
 {% endblock %}
 
 {% block scripts %}
 <script>
-function likeVideo(videoId) {
-    fetch(`/api/videos/${videoId}/like`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        document.getElementById('likes-count').textContent = data.likes;
-    })
-    .catch(error => {
-        console.error('Error liking video:', error);
+    // Like button functionality
+    document.querySelector('.like-button').addEventListener('click', function() {
+        const videoId = this.getAttribute('data-video-id');
+        const likeCount = this.querySelector('.like-count');
+        
+        // Send AJAX request to like endpoint
+        fetch(`/api/videos/${videoId}/like`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            likeCount.textContent = data.likes;
+            this.classList.add('liked');
+        })
+        .catch(error => {
+            console.error('Error liking video:', error);
+        });
     });
-}
+    
+    // Share button functionality
+    document.querySelector('.share-button').addEventListener('click', function() {
+        // Simple share dialog
+        if (navigator.share) {
+            navigator.share({
+                title: '{{ video.title }}',
+                url: window.location.href
+            })
+            .catch(error => console.log('Error sharing:', error));
+        } else {
+            // Fallback for browsers that don't support Web Share API
+            prompt('Copy this link:', window.location.href);
+        }
+    });
 </script>
 {% endblock %}
