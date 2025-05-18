@@ -1,585 +1,545 @@
 """
-VibeStream - Video Tube Platform
-Main application entry point
+VibeStream - Main Application Entry Point
+This module serves as the entry point for the application when run with Gunicorn
 """
 import os
-import json
 import logging
-import datetime
-import stripe
-from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
-from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy.orm import DeclarativeBase
-from werkzeug.middleware.proxy_fix import ProxyFix
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session
+from flask_login import LoginManager, login_user, logout_user, login_required, current_user
+from werkzeug.security import check_password_hash
+from werkzeug.utils import secure_filename
+from datetime import datetime
+import json
+from sqlalchemy import desc, or_
+from unidecode import unidecode
 
-# Set up Stripe
-stripe.api_key = os.environ.get('STRIPE_SECRET_KEY')
-
-# Set up logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-logger.info("VibeStream application initialized")
-
-# Initialize database
-class Base(DeclarativeBase):
-    pass
-
-db = SQLAlchemy(model_class=Base)
-
-# Create Flask app
+# Initialize Flask app
 app = Flask(__name__)
-app.secret_key = os.environ.get("SESSION_SECRET", "vibestream_secret_key")
-app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+app.secret_key = os.environ.get("SECRET_KEY", "vibestream_development_key")
 
-# Configure database
-# Use SQLite for now as PostgreSQL endpoint appears to be disabled
+# Use SQLite database
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///vibestream.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-logger.info(f"Database configured to connect to: {app.config['SQLALCHEMY_DATABASE_URI']}")
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["UPLOAD_FOLDER"] = "uploads"
+app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024  # 32MB max upload
 
-# Initialize app with database
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+logger.info("VibeStream application starting...")
+
+# Import database models
+from models import db, User, Video, Category, Tag, ProcessingQueue, Setting, video_tags
+from models import create_default_categories, create_admin_user
+
+# Initialize database with app
 db.init_app(app)
 
-# Category model
-class Category(db.Model):
-    __tablename__ = "categories"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
-    slug = db.Column(db.String(100), nullable=False, unique=True)
-    description = db.Column(db.Text)
-    is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+# Initialize login manager
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'login'
 
-# Simple video model for basic functionality
-class Video(db.Model):
-    __tablename__ = "simple_videos"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    title = db.Column(db.String(255), nullable=False)
-    description = db.Column(db.Text)
-    url = db.Column(db.String(1024), nullable=False)
-    thumbnail_url = db.Column(db.String(1024))
-    views = db.Column(db.Integer, default=0)
-    likes = db.Column(db.Integer, default=0)
-    is_featured = db.Column(db.Boolean, default=False)
-    is_active = db.Column(db.Boolean, default=True)
-    is_premium = db.Column(db.Boolean, default=False)
-    category_id = db.Column(db.Integer, db.ForeignKey('categories.id', ondelete='SET NULL'), nullable=True)
-    seo_title = db.Column(db.String(255))
-    seo_description = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
-    
-    # Relationship to category
-    category = db.relationship('Category', backref=db.backref('videos', lazy=True))
+@login_manager.user_loader
+def load_user(user_id):
+    return User.query.get(int(user_id))
 
-# Create tables
-with app.app_context():
+# Helper function to create a slug from a string
+def slugify(text):
+    """Convert a string to a URL-friendly slug"""
+    # Convert to lowercase
+    text = text.lower()
+    
+    # Transliterate non-ASCII characters to ASCII approximations
+    text = unidecode(text)
+    
+    # Replace spaces with hyphens
+    text = text.replace(' ', '-')
+    
+    # Remove non-alphanumeric characters (except hyphens)
+    text = ''.join(c for c in text if c.isalnum() or c == '-')
+    
+    # Remove multiple consecutive hyphens
+    while '--' in text:
+        text = text.replace('--', '-')
+    
+    # Remove leading/trailing hyphens
+    text = text.strip('-')
+    
+    return text
+
+# Context processor to inject common data into templates
+@app.context_processor
+def inject_categories():
+    """Add categories to all templates"""
+    categories = Category.query.filter_by(is_active=True).all()
+    return dict(categories=categories)
+
+# Initialize the database on first run
+# We'll call this in the with app.app_context() block below
+def initialize_database():
+    """Initialize the database with tables and default data"""
     db.create_all()
-    
-    # Add sample data if no videos exist
-    if not Video.query.first():
-        sample_videos = [
-            {
-                "title": "Introduction to VibeStream",
-                "description": "Learn how to use the VibeStream platform for video content management and discovery.",
-                "url": "https://example.com/video1",
-                "thumbnail_url": "https://via.placeholder.com/640x360.png?text=Introduction+to+VibeStream", 
-                "is_featured": True
-            },
-            {
-                "title": "Content Monetization Strategies",
-                "description": "Discover the best ways to monetize your video content using VibeStream's tools.",
-                "url": "https://example.com/video2",
-                "thumbnail_url": "https://via.placeholder.com/640x360.png?text=Content+Monetization", 
-                "is_featured": True
-            },
-            {
-                "title": "Social Media Integration Guide",
-                "description": "How to effectively share your videos across multiple social platforms.",
-                "url": "https://example.com/video3",
-                "thumbnail_url": "https://via.placeholder.com/640x360.png?text=Social+Media+Integration", 
-                "is_featured": False
-            },
-        ]
-        
-        for video_data in sample_videos:
-            video = Video(**video_data)
-            db.session.add(video)
-        
-        db.session.commit()
-        logger.info("Added sample videos to database")
+    create_default_categories()
+    create_admin_user()
+    logger.info("Database initialized with default data")
 
-# Routes
+# Initialize the database with app context
+with app.app_context():
+    # Call the initialize database function
+    initialize_database()
+
+# Routes for frontend
 @app.route('/')
 def index():
-    featured_videos = Video.query.filter_by(is_featured=True).all()
-    latest_videos = Video.query.order_by(Video.id.desc()).limit(6).all()
+    """Homepage route"""
+    # Get featured videos
+    featured_videos = Video.query.filter_by(is_featured=True, is_active=True).order_by(desc(Video.created_at)).limit(6).all()
+    
+    # Get latest videos
+    latest_videos = Video.query.filter_by(is_active=True).order_by(desc(Video.created_at)).limit(8).all()
+    
+    # Get categories with videos
+    categories = Category.query.filter_by(is_active=True).all()
+    
     return render_template('index.html', 
-                           featured_videos=featured_videos, 
-                           latest_videos=latest_videos, 
-                           title="VibeStream - Video Content Platform")
+                          featured_videos=featured_videos,
+                          latest_videos=latest_videos,
+                          categories=categories)
 
 @app.route('/videos')
 def videos():
-    all_videos = Video.query.order_by(Video.id.desc()).all()
+    """All videos page with sorting and filtering"""
+    page = request.args.get('page', 1, type=int)
+    per_page = 20
+    
+    # Get sort parameter
+    sort = request.args.get('sort', 'newest')
+    
+    # Base query
+    query = Video.query.filter_by(is_active=True)
+    
+    # Apply sorting
+    if sort == 'newest':
+        query = query.order_by(desc(Video.created_at))
+    elif sort == 'popular':
+        query = query.order_by(desc(Video.views))
+    elif sort == 'trending':
+        query = query.filter_by(is_trending=True).order_by(desc(Video.views))
+    elif sort == 'featured':
+        query = query.filter_by(is_featured=True).order_by(desc(Video.created_at))
+    
+    # Paginate results
+    videos = query.paginate(page=page, per_page=per_page, error_out=False)
+    
     return render_template('videos.html', 
-                           videos=all_videos, 
-                           title="All Videos - VibeStream")
+                          videos=videos,
+                          current_sort=sort)
 
-@app.route('/videos/<int:video_id>')
+@app.route('/video/<int:video_id>')
 def video_detail(video_id):
+    """Video detail page"""
     video = Video.query.get_or_404(video_id)
+    
     # Increment view count
-    video.views += 1
-    db.session.commit()
+    video.increment_views()
+    
+    # Get related videos from same category
+    if video.category:
+        related_videos = Video.query.filter(
+            Video.category_id == video.category_id,
+            Video.id != video.id,
+            Video.is_active == True
+        ).order_by(desc(Video.views)).limit(6).all()
+    else:
+        related_videos = Video.query.filter(
+            Video.id != video.id,
+            Video.is_active == True
+        ).order_by(desc(Video.views)).limit(6).all()
+    
     return render_template('video_detail.html', 
-                           video=video, 
-                           title=f"{video.title} - VibeStream")
+                          video=video,
+                          related_videos=related_videos)
 
-@app.route('/api/videos')
-def api_videos():
-    videos = Video.query.all()
-    result = [
-        {
-            'id': video.id,
-            'title': video.title,
-            'description': video.description,
-            'url': video.url,
-            'thumbnail_url': video.thumbnail_url,
-            'views': video.views,
-            'likes': video.likes,
-            'is_featured': video.is_featured
-        } for video in videos
-    ]
-    return jsonify(result)
-
-@app.route('/api/videos/<int:video_id>/like', methods=['POST'])
-def like_video(video_id):
-    video = Video.query.get_or_404(video_id)
-    video.likes += 1
-    db.session.commit()
-    return jsonify({
-        'id': video.id,
-        'likes': video.likes
-    })
-
-@app.route('/health')
-def health_check():
-    return jsonify({"status": "ok"})
-
-# Admin routes
-@app.route('/admin')
-def admin_index():
-    """Admin index route - redirect to dashboard"""
-    # TODO: Add admin authentication check
-    return redirect(url_for('admin_dashboard'))
-
-@app.route('/admin/dashboard')
-def admin_dashboard():
-    """Admin dashboard"""
-    # TODO: Add admin authentication check
-    
-    # Get statistics for dashboard
-    total_videos = db.session.query(Video).count()
-    total_views = db.session.query(db.func.sum(Video.views)).scalar() or 0
-    total_likes = db.session.query(db.func.sum(Video.likes)).scalar() or 0
-    # TODO: Replace with actual category count
-    total_categories = 10
-    
-    # Get recent videos
-    recent_videos = db.session.query(Video).order_by(Video.id.desc()).limit(10).all()
-    
-    # Check API credentials status
-    streamtape_status = bool(os.environ.get('STREAMTAPE_LOGIN') and os.environ.get('STREAMTAPE_KEY'))
-    doodstream_status = bool(os.environ.get('DOODSTREAM_API_KEY'))
-    stripe_status = bool(os.environ.get('STRIPE_SECRET_KEY'))
-    
-    return render_template(
-        'admin/dashboard.html',
-        active_page='dashboard',
-        total_videos=total_videos,
-        total_views=total_views,
-        total_likes=total_likes,
-        total_categories=total_categories,
-        recent_videos=recent_videos,
-        streamtape_status=streamtape_status,
-        doodstream_status=doodstream_status,
-        stripe_status=stripe_status
-    )
-
-@app.route('/admin/videos')
-def admin_videos():
-    """Admin videos management"""
-    # TODO: Add admin authentication check
+@app.route('/category/<slug>')
+def category_videos(slug):
+    """Videos by category"""
+    category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
     
     page = request.args.get('page', 1, type=int)
     per_page = 20
-    offset = (page - 1) * per_page
     
-    # Get search and filter parameters
-    search_query = request.args.get('search', '')
-    selected_category = request.args.get('category', type=int)
-    status = request.args.get('status', '')
+    # Get videos for this category
+    videos = Video.query.filter_by(
+        category_id=category.id,
+        is_active=True
+    ).order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page, error_out=False)
     
-    # Build query
-    query = db.session.query(Video)
-    
-    if search_query:
-        query = query.filter(Video.title.ilike(f'%{search_query}%'))
-    
-    if selected_category:
-        query = query.filter(Video.category_id == selected_category)
-    
-    if status == 'featured':
-        query = query.filter(Video.is_featured == True)
-    elif status == 'active':
-        query = query.filter(Video.is_active == True)
-    elif status == 'inactive':
-        query = query.filter(Video.is_active == False)
-    
-    # Count total for pagination
-    total_count = query.count()
-    total_pages = (total_count + per_page - 1) // per_page
-    
-    # Get paginated videos
-    videos = query.order_by(Video.id.desc()).offset(offset).limit(per_page).all()
-    
-    # TODO: Replace with actual categories
-    categories = []
-    
-    return render_template(
-        'admin/videos.html',
-        active_page='videos',
-        videos=videos,
-        page=page,
-        total_pages=total_pages,
-        search_query=search_query,
-        selected_category=selected_category,
-        status=status,
-        categories=categories
-    )
+    return render_template('category.html', 
+                          category=category,
+                          videos=videos)
 
-@app.route('/admin/videos/add', methods=['GET', 'POST'])
-def admin_video_add():
-    """Add new video"""
-    # TODO: Add admin authentication check
+@app.route('/search')
+def search():
+    """Search videos"""
+    q = request.args.get('q', '')
+    page = request.args.get('page', 1, type=int)
+    per_page = 20
+    
+    if q:
+        # Search in title and description
+        videos = Video.query.filter(
+            Video.is_active == True,
+            or_(
+                Video.title.ilike(f'%{q}%'),
+                Video.description.ilike(f'%{q}%')
+            )
+        ).order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page, error_out=False)
+    else:
+        videos = None
+    
+    return render_template('search.html', 
+                          videos=videos,
+                          query=q)
+
+# Admin routes
+@app.route('/admin/login', methods=['GET', 'POST'])
+def admin_login():
+    """Admin login page"""
+    if current_user.is_authenticated and current_user.is_admin:
+        return redirect(url_for('admin_dashboard'))
     
     if request.method == 'POST':
-        # Process form submission
-        title = request.form.get('title')
-        description = request.form.get('description', '')
-        url = request.form.get('url')
-        thumbnail_url = request.form.get('thumbnail_url')
-        category_id = request.form.get('category_id', type=int)
-        is_featured = 'is_featured' in request.form
-        is_active = 'is_active' in request.form
-        is_premium = 'is_premium' in request.form
+        username = request.form.get('username')
+        password = request.form.get('password')
         
-        # Create new video
-        video = Video()
-        video.title = title
-        video.description = description
-        video.url = url
-        video.thumbnail_url = thumbnail_url
-        video.category_id = category_id
-        video.is_featured = is_featured
-        video.is_active = is_active
-        video.is_premium = is_premium
+        user = User.query.filter_by(username=username).first()
         
-        # Handle thumbnail upload
-        thumbnail_file = request.files.get('thumbnail')
-        if thumbnail_file and thumbnail_file.filename:
-            # TODO: Implement file upload and storage
-            pass
-        
-        db.session.add(video)
-        db.session.commit()
-        
-        flash('Video added successfully!', 'success')
-        return redirect(url_for('admin_videos'))
+        if user and check_password_hash(user.password_hash, password) and user.is_admin:
+            login_user(user)
+            flash('Login successful', 'success')
+            return redirect(url_for('admin_dashboard'))
+        else:
+            flash('Invalid username or password', 'danger')
     
-    # TODO: Replace with actual categories
-    categories = []
-    
-    return render_template(
-        'admin/video_form.html',
-        active_page='videos',
-        video=None,
-        categories=categories
-    )
+    return render_template('admin/login.html')
 
-@app.route('/admin/videos/edit/<int:video_id>', methods=['GET', 'POST'])
-def admin_video_edit(video_id):
-    """Edit existing video"""
-    # TODO: Add admin authentication check
+@app.route('/admin/logout')
+@login_required
+def admin_logout():
+    """Admin logout"""
+    logout_user()
+    flash('You have been logged out', 'success')
+    return redirect(url_for('admin_login'))
+
+@app.route('/admin/dashboard')
+@login_required
+def admin_dashboard():
+    """Admin dashboard"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
     
-    video = db.session.query(Video).filter_by(id=video_id).first()
-    if not video:
-        flash('Video not found', 'error')
-        return redirect(url_for('admin_videos'))
+    # Dashboard statistics
+    video_count = Video.query.count()
+    category_count = Category.query.count()
+    tag_count = Tag.query.count()
+    queue_count = ProcessingQueue.query.count()
+    
+    # Recent videos
+    recent_videos = Video.query.order_by(desc(Video.created_at)).limit(5).all()
+    
+    # Pending queue items
+    pending_queue = ProcessingQueue.query.filter_by(status='pending').order_by(desc(ProcessingQueue.created_at)).limit(5).all()
+    pending_count = len(pending_queue)
+    
+    return render_template('admin/dashboard.html',
+                          video_count=video_count,
+                          category_count=category_count,
+                          tag_count=tag_count,
+                          queue_count=queue_count,
+                          recent_videos=recent_videos,
+                          pending_queue=pending_queue,
+                          pending_count=pending_count)
+
+@app.route('/admin/videos')
+@login_required
+def admin_videos():
+    """Admin video management page"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
+    
+    page = request.args.get('page', 1, type=int)
+    per_page = 20
+    
+    videos = Video.query.order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page, error_out=False)
+    
+    return render_template('admin/videos.html', videos=videos)
+
+@app.route('/admin/videos/<int:video_id>', methods=['GET', 'POST'])
+@login_required
+def admin_edit_video(video_id):
+    """Edit video details"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
+    
+    video = Video.query.get_or_404(video_id)
+    categories = Category.query.all()
     
     if request.method == 'POST':
-        # Process form submission
         video.title = request.form.get('title')
-        video.description = request.form.get('description', '')
-        video.url = request.form.get('url')
-        video.category_id = request.form.get('category_id', type=int)
+        video.description = request.form.get('description')
+        video.category_id = int(request.form.get('category_id')) if request.form.get('category_id') else None
         video.is_featured = 'is_featured' in request.form
-        video.is_active = 'is_active' in request.form
         video.is_premium = 'is_premium' in request.form
+        video.is_trending = 'is_trending' in request.form
+        video.thumbnail_url = request.form.get('thumbnail_url')
+        video.video_url = request.form.get('video_url')
+        video.embed_code = request.form.get('embed_code')
         
-        # Update thumbnail URL if provided
-        thumbnail_url = request.form.get('thumbnail_url')
-        if thumbnail_url:
-            video.thumbnail_url = thumbnail_url
+        # Update slug if title has changed
+        video.slug = slugify(video.title)
         
-        # Handle thumbnail upload
-        thumbnail_file = request.files.get('thumbnail')
-        if thumbnail_file and thumbnail_file.filename:
-            # TODO: Implement file upload and storage
-            pass
-        
-        # Handle SEO fields
-        video.seo_title = request.form.get('seo_title', '')
-        video.seo_description = request.form.get('seo_description', '')
+        # Update SEO fields
+        video.seo_title = request.form.get('seo_title') or video.title
+        video.seo_description = request.form.get('seo_description') or video.description
         
         db.session.commit()
-        
-        flash('Video updated successfully!', 'success')
+        flash('Video updated successfully', 'success')
         return redirect(url_for('admin_videos'))
     
-    # TODO: Replace with actual categories
-    categories = []
-    
-    return render_template(
-        'admin/video_form.html',
-        active_page='videos',
-        video=video,
-        categories=categories
-    )
+    return render_template('admin/edit_video.html', video=video, categories=categories)
 
-@app.route('/admin/videos/delete/<int:video_id>')
-def admin_video_delete(video_id):
-    """Delete video"""
-    # TODO: Add admin authentication check
+@app.route('/admin/videos/delete/<int:video_id>', methods=['POST'])
+@login_required
+def admin_delete_video(video_id):
+    """Delete a video"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
     
-    video = db.session.query(Video).filter_by(id=video_id).first()
-    if not video:
-        flash('Video not found', 'error')
-        return redirect(url_for('admin_videos'))
-        
+    video = Video.query.get_or_404(video_id)
     db.session.delete(video)
     db.session.commit()
     
-    flash('Video deleted successfully!', 'success')
+    flash('Video deleted successfully', 'success')
     return redirect(url_for('admin_videos'))
 
-@app.route('/admin/videos/feature/<int:video_id>', methods=['POST'])
-def admin_video_feature(video_id):
-    """Toggle video featured status"""
-    # TODO: Add admin authentication check
+@app.route('/admin/categories', methods=['GET', 'POST'])
+@login_required
+def admin_categories():
+    """Manage categories"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
     
-    data = request.json
-    is_featured = data.get('is_featured', False) if request.json else False
+    categories = Category.query.all()
     
-    video = db.session.query(Video).filter_by(id=video_id).first()
-    if not video:
-        return jsonify({'success': False, 'error': 'Video not found'}), 404
+    if request.method == 'POST':
+        name = request.form.get('name')
+        description = request.form.get('description', '')
         
-    video.is_featured = is_featured
+        if name:
+            category = Category(
+                name=name,
+                slug=slugify(name),
+                description=description,
+                is_active=True
+            )
+            db.session.add(category)
+            db.session.commit()
+            flash('Category added successfully', 'success')
+            return redirect(url_for('admin_categories'))
+        else:
+            flash('Category name is required', 'danger')
+    
+    return render_template('admin/categories.html', categories=categories)
+
+@app.route('/admin/categories/delete/<int:category_id>', methods=['POST'])
+@login_required
+def admin_delete_category(category_id):
+    """Delete a category"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
+    
+    category = Category.query.get_or_404(category_id)
+    
+    # Check if category has videos
+    if category.videos:
+        flash('Cannot delete category with associated videos', 'danger')
+        return redirect(url_for('admin_categories'))
+    
+    db.session.delete(category)
     db.session.commit()
     
-    return jsonify({'success': True})
+    flash('Category deleted successfully', 'success')
+    return redirect(url_for('admin_categories'))
 
-@app.route('/admin/import')
-def admin_import():
-    """Import videos from external sources"""
-    # TODO: Add admin authentication check
+@app.route('/admin/tags', methods=['GET', 'POST'])
+@login_required
+def admin_tags():
+    """Manage tags"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
     
-    # Get search parameters
-    search_query = request.args.get('q', '')
-    source = request.args.get('source', 'eporner')
+    tags = Tag.query.all()
+    
+    if request.method == 'POST':
+        name = request.form.get('name')
+        
+        if name:
+            tag = Tag(
+                name=name,
+                slug=slugify(name)
+            )
+            db.session.add(tag)
+            db.session.commit()
+            flash('Tag added successfully', 'success')
+            return redirect(url_for('admin_tags'))
+        else:
+            flash('Tag name is required', 'danger')
+    
+    return render_template('admin/tags.html', tags=tags)
+
+@app.route('/admin/tags/delete/<int:tag_id>', methods=['POST'])
+@login_required
+def admin_delete_tag(tag_id):
+    """Delete a tag"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
+    
+    tag = Tag.query.get_or_404(tag_id)
+    db.session.delete(tag)
+    db.session.commit()
+    
+    flash('Tag deleted successfully', 'success')
+    return redirect(url_for('admin_tags'))
+
+@app.route('/admin/fetch', methods=['GET', 'POST'])
+@login_required
+def admin_fetch():
+    """Fetch videos from external sources"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
+    
+    # Get API credentials status
+    streamtape_api_key = os.environ.get('STREAMTAPE_KEY')
+    doodstream_api_key = os.environ.get('DOODSTREAM_API_KEY')
+    
+    categories = Category.query.all()
+    
+    if request.method == 'POST':
+        source = request.form.get('source')
+        search_term = request.form.get('search_term', '')
+        category_id = request.form.get('category', '')
+        count = int(request.form.get('count', 10))
+        
+        if not source:
+            flash('Please select a video source', 'danger')
+            return redirect(url_for('admin_fetch'))
+        
+        # Create a processing job to fetch videos
+        queue_item = ProcessingQueue(
+            source=source,
+            status='pending',
+            video_metadata=json.dumps({
+                'search_term': search_term,
+                'category_id': category_id if category_id else None,
+                'count': count
+            })
+        )
+        db.session.add(queue_item)
+        db.session.commit()
+        
+        flash(f'Video fetch job queued: {count} videos from {source}', 'success')
+        return redirect(url_for('admin_queue'))
+    
+    return render_template('admin/fetch.html', 
+                          categories=categories,
+                          streamtape_api_key=streamtape_api_key,
+                          doodstream_api_key=doodstream_api_key)
+
+@app.route('/admin/queue')
+@login_required
+def admin_queue():
+    """View and manage processing queue"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
+    
     page = request.args.get('page', 1, type=int)
-    selected_category = request.args.get('category', type=int)
+    per_page = 20
     
-    search_results = []
-    total_pages = 1
+    queue_items = ProcessingQueue.query.order_by(
+        desc(ProcessingQueue.created_at)
+    ).paginate(page=page, per_page=per_page, error_out=False)
     
-    if search_query:
-        # TODO: Implement actual search from external API
-        # For now, return empty results
-        pass
-    
-    # TODO: Replace with actual categories and import jobs
-    categories = []
-    import_jobs = []
-    
-    return render_template(
-        'admin/import.html',
-        active_page='videos',
-        search_query=search_query,
-        source=source,
-        page=page,
-        total_pages=total_pages,
-        selected_category=selected_category,
-        search_results=search_results,
-        categories=categories,
-        import_jobs=import_jobs
-    )
+    return render_template('admin/queue.html', queue_items=queue_items)
 
-@app.route('/admin/import', methods=['POST'])
-def admin_import_video():
-    """Import a specific video"""
-    # TODO: Add admin authentication check
+@app.route('/admin/queue/delete/<int:queue_id>', methods=['POST'])
+@login_required
+def admin_delete_queue_item(queue_id):
+    """Delete a queue item"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
     
-    video_id = request.form.get('video_id')
-    source = request.form.get('source')
-    category_id = request.form.get('category_id', type=int)
+    queue_item = ProcessingQueue.query.get_or_404(queue_id)
+    db.session.delete(queue_item)
+    db.session.commit()
     
-    # TODO: Implement actual import logic
+    flash('Queue item deleted successfully', 'success')
+    return redirect(url_for('admin_queue'))
+
+@app.route('/admin/settings', methods=['GET', 'POST'])
+@login_required
+def admin_settings():
+    """Admin settings page"""
+    if not current_user.is_admin:
+        flash('Access denied. Admin privileges required.', 'danger')
+        return redirect(url_for('index'))
     
-    flash('Video import started!', 'success')
-    return redirect(url_for('admin_import'))
-
-@app.route('/admin/import/url', methods=['POST'])
-def admin_import_url():
-    """Import a video from URL"""
-    # TODO: Add admin authentication check
+    settings = {}
+    for setting in Setting.query.all():
+        settings[setting.key] = setting.value
     
-    url = request.form.get('url')
-    providers = request.form.getlist('providers')
-    category_id = request.form.get('category_id', type=int)
-    
-    # TODO: Implement actual URL import logic
-    
-    flash('Video import from URL started!', 'success')
-    return redirect(url_for('admin_import'))
-
-@app.route('/admin/ai/suggest-tags', methods=['POST'])
-def admin_ai_suggest_tags():
-    """Suggest tags for a video using AI"""
-    # TODO: Add admin authentication check
-    
-    data = request.json
-    title = data.get('title', '')
-    description = data.get('description', '')
-    
-    # TODO: Replace with actual AI-powered tag suggestion
-    # For now, return some generic tags based on the title
-    suggested_tags = []
-    
-    if title:
-        words = title.lower().split()
-        for word in words:
-            if len(word) > 3 and word not in suggested_tags:
-                suggested_tags.append(word)
-    
-    return jsonify({'success': True, 'tags': suggested_tags[:5]})
-
-# Stripe integration routes
-@app.route('/premium')
-def premium():
-    """Premium subscription page"""
-    return render_template('premium.html', title="Premium Subscription - VibeStream")
-
-@app.route('/create-checkout-session', methods=['POST'])
-def create_checkout_session():
-    """Create a Stripe checkout session for premium subscription"""
-    try:
-        # Get the proper domain url based on whether this is a deployment or local dev
-        YOUR_DOMAIN = os.environ.get('REPLIT_DEV_DOMAIN', 'localhost:5000')
-        if 'localhost' in YOUR_DOMAIN:
-            YOUR_DOMAIN = 'http://' + YOUR_DOMAIN
-        else:
-            YOUR_DOMAIN = 'https://' + YOUR_DOMAIN
-
-        # Create price ID - in production, this would come from your database
-        prices = stripe.Price.list(
-            lookup_keys=['premium_monthly'],
-            expand=['data.product']
-        )
-
-        price_id = None
-        # Check if price exists
-        if not prices.data:
-            # Create a product and price if they don't exist
-            product = stripe.Product.create(
-                name="VibeStream Premium",
-                description="Full access to premium content and features",
-            )
-            price = stripe.Price.create(
-                product=product.id,
-                unit_amount=999,  # $9.99
-                currency="usd",
-                recurring={"interval": "month"},
-                lookup_key="premium_monthly",
-            )
-            price_id = price.id
-        else:
-            price_id = prices.data[0].id
-
-        checkout_session = stripe.checkout.Session.create(
-            line_items=[
-                {
-                    'price': price_id,
-                    'quantity': 1,
-                },
-            ],
-            mode='subscription',
-            success_url=YOUR_DOMAIN + '/checkout/success',
-            cancel_url=YOUR_DOMAIN + '/checkout/cancel',
-        )
-        return redirect(checkout_session.url, code=303)
-    except Exception as e:
-        logger.error(f"Error in create_checkout_session: {e}")
-        return jsonify(error=str(e)), 500
-
-@app.route('/checkout/success')
-def checkout_success():
-    """Handle successful Stripe checkout"""
-    return render_template('checkout_success.html', title="Subscription Successful - VibeStream")
-
-@app.route('/checkout/cancel')
-def checkout_cancel():
-    """Handle canceled Stripe checkout"""
-    return render_template('checkout_cancel.html', title="Subscription Canceled - VibeStream")
-
-@app.route('/webhook', methods=['POST'])
-def webhook_received():
-    """Handle Stripe webhook events"""
-    webhook_secret = os.environ.get('STRIPE_WEBHOOK_SECRET')
-    request_data = json.loads(request.data)
-
-    if webhook_secret:
-        # Retrieve the event by verifying the signature using the raw body and secret
-        signature = request.headers.get('stripe-signature')
-        try:
-            event = stripe.Webhook.construct_event(
-                payload=request.data, sig_header=signature, secret=webhook_secret)
-            data = event['data']
-        except Exception as e:
-            return jsonify(error=str(e)), 400
+    if request.method == 'POST':
+        # Update site settings
+        for key in ['site_name', 'site_description', 'videos_per_page', 'trending_threshold']:
+            value = request.form.get(key, '')
+            
+            # Get or create setting
+            setting = Setting.query.filter_by(key=key).first()
+            if not setting:
+                setting = Setting(key=key)
+                db.session.add(setting)
+            
+            setting.value = value
         
-        # Get the type of webhook event
-        event_type = event['type']
-    else:
-        data = request_data['data']
-        event_type = request_data['type']
+        db.session.commit()
+        flash('Settings updated successfully', 'success')
+        return redirect(url_for('admin_settings'))
     
-    data_object = data['object']
-    
-    logger.info(f'Webhook received: {event_type}')
-    
-    # Handle the event
-    if event_type == 'checkout.session.completed':
-        logger.info('Checkout session completed')
-        # Here you would typically update your database to mark the user as premium
-        
-    return jsonify({'status': 'success'})
+    return render_template('admin/settings.html', settings=settings)
 
-# For gunicorn or running directly
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+# Error handlers
+@app.errorhandler(404)
+def page_not_found(e):
+    """Handle 404 errors"""
+    return render_template('errors/404.html'), 404
+
+@app.errorhandler(500)
+def internal_server_error(e):
+    """Handle 500 errors"""
+    return render_template('errors/500.html'), 500
+
+# Run the app
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=True)

@@ -1,83 +1,119 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 
-{% block title %}{{ title }}{% endblock %}
+{% block title %}All Videos - VibeStream{% endblock %}
 
 {% block content %}
-<section class="videos-section">
-    <div class="container">
-        <h1 class="page-title">All Videos</h1>
-        
-        <div class="filters">
-            <div class="search-bar">
-                <form action="{{ url_for('videos') }}" method="get">
-                    <input type="text" name="search" placeholder="Search videos...">
-                    <button type="submit" class="search-btn">
-                        <i data-feather="search"></i>
-                    </button>
-                </form>
+<div class="row mb-4">
+    <div class="col-md-8">
+        <h1 class="border-start border-4 border-primary ps-3">All Videos</h1>
+    </div>
+    <div class="col-md-4">
+        <div class="d-flex justify-content-end">
+            <div class="btn-group">
+                <a href="{{ url_for('videos', sort='newest') }}" class="btn btn-outline-primary {{ 'active' if current_sort == 'newest' else '' }}">Newest</a>
+                <a href="{{ url_for('videos', sort='popular') }}" class="btn btn-outline-primary {{ 'active' if current_sort == 'popular' else '' }}">Popular</a>
+                <a href="{{ url_for('videos', sort='trending') }}" class="btn btn-outline-primary {{ 'active' if current_sort == 'trending' else '' }}">Trending</a>
+                <a href="{{ url_for('videos', sort='featured') }}" class="btn btn-outline-primary {{ 'active' if current_sort == 'featured' else '' }}">Featured</a>
             </div>
-            <div class="sort-options">
-                <label for="sort">Sort by:</label>
-                <select id="sort" name="sort">
-                    <option value="newest">Newest</option>
-                    <option value="popular">Most Popular</option>
-                    <option value="trending">Trending</option>
-                </select>
-            </div>
-        </div>
-        
-        <div class="video-grid large-grid">
-            {% for video in videos %}
-            <div class="video-card">
-                <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumbnail">
-                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
-                    <div class="video-info-overlay">
-                        <div class="video-views">
-                            <i data-feather="eye"></i>
-                            <span>{{ video.views }}</span>
-                        </div>
-                        <div class="video-likes">
-                            <i data-feather="heart"></i>
-                            <span>{{ video.likes }}</span>
-                        </div>
-                    </div>
-                </a>
-                <div class="video-info">
-                    <h3 class="video-title">
-                        <a href="{{ url_for('video_detail', video_id=video.id) }}">{{ video.title }}</a>
-                    </h3>
-                    <p class="video-description">{{ video.description[:100] }}{% if video.description|length > 100 %}...{% endif %}</p>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        
-        <div class="pagination">
-            <a href="#" class="pagination-prev disabled">
-                <i data-feather="chevron-left"></i> Previous
-            </a>
-            <div class="pagination-numbers">
-                <a href="#" class="active">1</a>
-                <a href="#">2</a>
-                <a href="#">3</a>
-                <span>...</span>
-                <a href="#">10</a>
-            </div>
-            <a href="#" class="pagination-next">
-                Next <i data-feather="chevron-right"></i>
-            </a>
         </div>
     </div>
-</section>
-{% endblock %}
+</div>
 
-{% block scripts %}
-<script>
-    // Initialize sort select
-    const sortSelect = document.getElementById('sort');
-    sortSelect.addEventListener('change', function() {
-        // You can implement sorting with AJAX here
-        console.log('Sorting by:', this.value);
-    });
-</script>
+<div class="row">
+    {% if videos.items %}
+        {% for video in videos.items %}
+            <div class="col-lg-3 col-md-4 col-sm-6 mb-4">
+                <div class="card video-card h-100">
+                    <div class="video-thumb">
+                        <a href="{{ url_for('video_detail', video_id=video.id) }}">
+                            {% if video.thumbnail_url %}
+                                <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" class="card-img-top">
+                            {% else %}
+                                <div class="bg-light d-flex align-items-center justify-content-center" style="height: 180px;">
+                                    <i class="bi bi-camera-video fs-1 text-muted"></i>
+                                </div>
+                            {% endif %}
+                            {% if video.is_premium %}
+                                <span class="badge bg-warning text-dark position-absolute top-0 end-0 m-2">Premium</span>
+                            {% endif %}
+                        </a>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title video-title">
+                            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="text-decoration-none text-dark">
+                                {{ video.title }}
+                            </a>
+                        </h5>
+                        <div class="video-meta d-flex justify-content-between">
+                            <span><i class="bi bi-eye-fill"></i> {{ video.views }}</span>
+                            <span><i class="bi bi-hand-thumbs-up-fill"></i> {{ video.likes }}</span>
+                            {% if video.category %}
+                            <span>
+                                <a href="{{ url_for('category_videos', slug=video.category.slug) }}" class="text-decoration-none">
+                                    <i class="bi bi-tag-fill"></i> {{ video.category.name }}
+                                </a>
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12">
+            <div class="alert alert-info">
+                No videos found. Check back soon for new content!
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Pagination -->
+{% if videos.items and videos.pages > 1 %}
+<nav aria-label="Page navigation" class="mt-4">
+    <ul class="pagination justify-content-center">
+        {% if videos.has_prev %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('videos', page=videos.prev_num, sort=current_sort) }}" aria-label="Previous">
+                    <span aria-hidden="true">&laquo;</span>
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link">&laquo;</span>
+            </li>
+        {% endif %}
+        
+        {% for page_num in videos.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+            {% if page_num %}
+                {% if page_num == videos.page %}
+                    <li class="page-item active">
+                        <span class="page-link">{{ page_num }}</span>
+                    </li>
+                {% else %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('videos', page=page_num, sort=current_sort) }}">{{ page_num }}</a>
+                    </li>
+                {% endif %}
+            {% else %}
+                <li class="page-item disabled">
+                    <span class="page-link">...</span>
+                </li>
+            {% endif %}
+        {% endfor %}
+        
+        {% if videos.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('videos', page=videos.next_num, sort=current_sort) }}" aria-label="Next">
+                    <span aria-hidden="true">&raquo;</span>
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link">&raquo;</span>
+            </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
 {% endblock %}

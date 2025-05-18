@@ -2,261 +2,142 @@
 
 {% block title %}Import Videos - VibeStream Admin{% endblock %}
 
-{% block header %}Import Videos{% endblock %}
+{% block extra_head %}
+<style>
+    .video-result {
+        transition: transform 0.2s;
+    }
+    .video-result:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    .import-thumb {
+        position: relative;
+        height: 180px;
+        overflow: hidden;
+    }
+    .import-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .result-title {
+        height: 48px;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+    .duration-badge {
+        position: absolute;
+        bottom: 10px;
+        right: 10px;
+        background: rgba(0,0,0,0.7);
+        color: white;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 0.8rem;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-6">
-        <div class="card mb-4">
-            <div class="card-header bg-white">
-                <h6 class="m-0 font-weight-bold">Search & Import</h6>
-            </div>
-            <div class="card-body">
-                {% if search_error %}
-                <div class="alert alert-danger" role="alert">
-                    {{ search_error }}
-                </div>
-                {% endif %}
-                
-                <form method="GET" action="/admin/import">
-                    <div class="mb-3">
-                        <label for="search_query" class="form-label">Search Term</label>
-                        <input type="text" class="form-control" id="search_query" name="q" required value="{{ search_query if search_query }}">
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="source" class="form-label">Content Source</label>
-                                <select class="form-select" id="source" name="source">
-                                    <option value="eporner" {% if source == 'eporner' %}selected{% endif %}>EPorner</option>
-                                    <option value="external_api" {% if source == 'external_api' %}selected{% endif %}>External API</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="category" class="form-label">Category</label>
-                                <select class="form-select" id="category" name="category">
-                                    <option value="">All Categories</option>
-                                    {% for category in categories %}
-                                    <option value="{{ category.id }}" {% if selected_category == category.id %}selected{% endif %}>{{ category.name }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-search"></i> Search
-                    </button>
-                </form>
-            </div>
-        </div>
-
-        <div class="card mb-4">
-            <div class="card-header bg-white">
-                <h6 class="m-0 font-weight-bold">Direct URL Import</h6>
-            </div>
-            <div class="card-body">
-                {% if url_error %}
-                <div class="alert alert-danger" role="alert">
-                    {{ url_error }}
-                </div>
-                {% endif %}
-                
-                <form method="POST" action="/admin/import/url">
-                    <div class="mb-3">
-                        <label for="video_url" class="form-label">Video URL</label>
-                        <input type="url" class="form-control" id="video_url" name="url" required 
-                               placeholder="https://example.com/videos/123456">
-                        <div class="form-text">Enter a direct URL to a video from a supported site.</div>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="providers" class="form-label">Upload to Providers</label>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="streamtape" name="providers" value="streamtape" checked>
-                            <label class="form-check-label" for="streamtape">
-                                StreamTape
-                            </label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="doodstream" name="providers" value="doodstream" checked>
-                            <label class="form-check-label" for="doodstream">
-                                DoodStream
-                            </label>
-                        </div>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="url_category" class="form-label">Category</label>
-                        <select class="form-select" id="url_category" name="category_id">
-                            <option value="">-- Select Category --</option>
-                            {% for category in categories %}
-                            <option value="{{ category.id }}">{{ category.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    
-                    <button type="submit" class="btn btn-success">
-                        <i class="bi bi-cloud-arrow-down"></i> Import URL
-                    </button>
-                </form>
-            </div>
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Import Videos</h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <a href="{{ url_for('admin.videos') }}" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Back to Videos
+            </a>
         </div>
     </div>
-    
-    <div class="col-md-6">
-        {% if search_results %}
-        <div class="card mb-4">
-            <div class="card-header bg-white">
-                <h6 class="m-0 font-weight-bold">Search Results</h6>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Search and Import Videos</h5>
             </div>
             <div class="card-body">
-                <div class="search-results">
-                    {% for video in search_results %}
-                    <div class="card mb-3">
-                        <div class="row g-0">
-                            <div class="col-md-4">
-                                <img src="{{ video.thumbnail_url }}" class="img-fluid rounded-start" alt="{{ video.title }}">
+                <form method="post" class="mb-4">
+                    {{ form.csrf_token }}
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label for="{{ form.source.id }}" class="form-label">Source</label>
+                            {{ form.source(class="form-select") }}
+                        </div>
+                        <div class="col-md-3">
+                            <label for="{{ form.search_query.id }}" class="form-label">Search Query</label>
+                            {{ form.search_query(class="form-control", placeholder="Enter keywords...") }}
+                        </div>
+                        <div class="col-md-2">
+                            <label for="{{ form.category.id }}" class="form-label">Category</label>
+                            {{ form.category(class="form-control", placeholder="Optional category") }}
+                        </div>
+                        <div class="col-md-2">
+                            <label for="{{ form.limit.id }}" class="form-label">Limit</label>
+                            {{ form.limit(class="form-select") }}
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            {{ form.submit(class="btn btn-primary w-100") }}
+                        </div>
+                    </div>
+                </form>
+                
+                {% if results %}
+                <h5 class="mb-3">Search Results ({{ results|length }} videos found)</h5>
+                <div class="row">
+                    {% for video in results %}
+                    <div class="col-md-3 mb-4">
+                        <div class="card video-result h-100">
+                            <div class="import-thumb">
+                                <img src="{{ video.default_thumb }}" alt="{{ video.title }}">
+                                <div class="duration-badge">{{ '%d:%02d'|format(video.length_min, video.length_sec) }}</div>
                             </div>
-                            <div class="col-md-8">
-                                <div class="card-body">
-                                    <h5 class="card-title">{{ video.title }}</h5>
-                                    <p class="card-text small">{{ video.duration }} | {{ video.views }} views</p>
-                                    <form method="POST" action="/admin/import">
-                                        <input type="hidden" name="video_id" value="{{ video.id }}">
-                                        <input type="hidden" name="source" value="{{ source }}">
-                                        
-                                        <div class="mb-2">
-                                            <select class="form-select form-select-sm" name="category_id">
-                                                <option value="">-- Select Category --</option>
-                                                {% for category in categories %}
-                                                <option value="{{ category.id }}">{{ category.name }}</option>
-                                                {% endfor %}
-                                            </select>
-                                        </div>
-                                        
-                                        <div class="d-flex">
-                                            <button type="submit" class="btn btn-sm btn-primary">
-                                                <i class="bi bi-cloud-arrow-down"></i> Import
-                                            </button>
-                                            <a href="{{ video.original_url }}" target="_blank" class="btn btn-sm btn-outline-secondary ms-2">
-                                                <i class="bi bi-eye"></i> Preview
-                                            </a>
-                                        </div>
-                                    </form>
-                                </div>
+                            <div class="card-body">
+                                <h6 class="card-title result-title">{{ video.title }}</h6>
+                                <p class="card-text small text-muted">
+                                    <span class="me-2"><i class="bi bi-eye-fill"></i> {{ video.views_formatted }}</span>
+                                    <span><i class="bi bi-hand-thumbs-up-fill"></i> {{ video.rate }}</span>
+                                </p>
+                                <form action="{{ url_for('admin.add_imported_video') }}" method="post">
+                                    <input type="hidden" name="source" value="eporner">
+                                    <input type="hidden" name="source_id" value="{{ video.id }}">
+                                    <input type="hidden" name="title" value="{{ video.title }}">
+                                    <input type="hidden" name="description" value="{{ video.description or '' }}">
+                                    <input type="hidden" name="thumbnail_url" value="{{ video.default_thumb }}">
+                                    <input type="hidden" name="video_url" value="{{ video.embed_url }}">
+                                    <input type="hidden" name="embed_url" value="{{ video.embed_url }}">
+                                    <input type="hidden" name="duration" value="{{ video.length_min * 60 + video.length_sec }}">
+                                    <input type="hidden" name="tags" value="{{ video.keywords|join(',') if video.keywords else '' }}">
+                                    
+                                    <div class="mb-3">
+                                        <label for="category_id_{{ loop.index }}" class="form-label">Category</label>
+                                        <select name="category_id" id="category_id_{{ loop.index }}" class="form-select form-select-sm" required>
+                                            <option value="">Select Category</option>
+                                            {% for category in categories %}
+                                            <option value="{{ category.id }}">{{ category.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    
+                                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                                        <i class="bi bi-plus-circle"></i> Import Video
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     </div>
                     {% endfor %}
                 </div>
-                
-                <!-- Pagination for search results -->
-                {% if total_pages > 1 %}
-                <nav aria-label="Search results pagination">
-                    <ul class="pagination justify-content-center">
-                        {% if page > 1 %}
-                        <li class="page-item">
-                            <a class="page-link" href="/admin/import?q={{ search_query }}&page={{ page - 1 }}&source={{ source }}" aria-label="Previous">
-                                <span aria-hidden="true">&laquo;</span>
-                            </a>
-                        </li>
-                        {% else %}
-                        <li class="page-item disabled">
-                            <a class="page-link" href="#" aria-label="Previous">
-                                <span aria-hidden="true">&laquo;</span>
-                            </a>
-                        </li>
-                        {% endif %}
-                        
-                        {% for i in range(1, total_pages + 1) %}
-                        <li class="page-item {% if i == page %}active{% endif %}">
-                            <a class="page-link" href="/admin/import?q={{ search_query }}&page={{ i }}&source={{ source }}">{{ i }}</a>
-                        </li>
-                        {% endfor %}
-                        
-                        {% if page < total_pages %}
-                        <li class="page-item">
-                            <a class="page-link" href="/admin/import?q={{ search_query }}&page={{ page + 1 }}&source={{ source }}" aria-label="Next">
-                                <span aria-hidden="true">&raquo;</span>
-                            </a>
-                        </li>
-                        {% else %}
-                        <li class="page-item disabled">
-                            <a class="page-link" href="#" aria-label="Next">
-                                <span aria-hidden="true">&raquo;</span>
-                            </a>
-                        </li>
-                        {% endif %}
-                    </ul>
-                </nav>
+                {% elif request.method == 'POST' %}
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle-fill"></i> No videos found for your search criteria. Please try different keywords or categories.
+                </div>
                 {% endif %}
             </div>
         </div>
-        {% endif %}
-
-        {% if import_jobs %}
-        <div class="card mb-4">
-            <div class="card-header bg-white">
-                <h6 class="m-0 font-weight-bold">Recent Import Jobs</h6>
-            </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Source</th>
-                                <th>Status</th>
-                                <th>Created</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for job in import_jobs %}
-                            <tr>
-                                <td>{{ job.id }}</td>
-                                <td>{{ job.source }}</td>
-                                <td>
-                                    {% if job.status == 'completed' %}
-                                    <span class="badge bg-success">Completed</span>
-                                    {% elif job.status == 'failed' %}
-                                    <span class="badge bg-danger">Failed</span>
-                                    {% elif job.status == 'processing' %}
-                                    <span class="badge bg-warning">Processing</span>
-                                    {% else %}
-                                    <span class="badge bg-info">Pending</span>
-                                    {% endif %}
-                                </td>
-                                <td>{{ job.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-                                <td>
-                                    {% if job.status == 'completed' and job.video_id %}
-                                    <a href="/admin/videos/edit/{{ job.video_id }}" class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-pencil"></i> Edit
-                                    </a>
-                                    {% elif job.status == 'failed' %}
-                                    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="tooltip" title="{{ job.error_message }}">
-                                        <i class="bi bi-info-circle"></i> Error
-                                    </button>
-                                    {% endif %}
-                                    
-                                    {% if job.status == 'pending' or job.status == 'processing' %}
-                                    <a href="/admin/import/check/{{ job.id }}" class="btn btn-sm btn-outline-info">
-                                        <i class="bi bi-arrow-repeat"></i> Check
-                                    </a>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        {% endif %}
     </div>
 </div>
 {% endblock %}

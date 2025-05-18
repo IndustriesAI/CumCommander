@@ -1,91 +1,150 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 
-{% block title %}{{ title }}{% endblock %}
+{% block title %}VibeStream - Home{% endblock %}
 
 {% block content %}
-<section class="hero">
-    <div class="hero-content">
-        <h1>Discover Amazing Videos</h1>
-        <p>Unlimited streaming, high-quality content, and personalized recommendations.</p>
-        <div class="hero-actions">
-            <a href="{{ url_for('videos') }}" class="btn btn-primary">Browse Videos</a>
-            <a href="#" class="btn btn-secondary">Learn More</a>
-        </div>
+<!-- Featured Videos Section -->
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="border-start border-4 border-primary ps-3">Featured Videos</h2>
+        <a href="{{ url_for('videos') }}" class="btn btn-outline-primary">View All</a>
     </div>
-</section>
-
-<section class="featured-section">
-    <div class="container">
-        <h2 class="section-title">Featured Videos</h2>
-        <div class="video-grid">
+    
+    <div class="row">
+        {% if featured_videos %}
             {% for video in featured_videos %}
-            <div class="video-card">
-                <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumbnail">
-                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
-                    <div class="video-info-overlay">
-                        <div class="video-views">
-                            <i data-feather="eye"></i>
-                            <span>{{ video.views }}</span>
+                <div class="col-md-4 col-sm-6 mb-4">
+                    <div class="card video-card h-100">
+                        <div class="video-thumb">
+                            <a href="{{ url_for('video_detail', video_id=video.id) }}">
+                                {% if video.thumbnail_url %}
+                                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" class="card-img-top">
+                                {% else %}
+                                    <div class="bg-light d-flex align-items-center justify-content-center" style="height: 180px;">
+                                        <i class="bi bi-camera-video fs-1 text-muted"></i>
+                                    </div>
+                                {% endif %}
+                                {% if video.is_premium %}
+                                    <span class="badge bg-warning text-dark position-absolute top-0 end-0 m-2">Premium</span>
+                                {% endif %}
+                            </a>
                         </div>
-                        <div class="video-likes">
-                            <i data-feather="heart"></i>
-                            <span>{{ video.likes }}</span>
+                        <div class="card-body">
+                            <h5 class="card-title video-title">
+                                <a href="{{ url_for('video_detail', video_id=video.id) }}" class="text-decoration-none text-dark">
+                                    {{ video.title }}
+                                </a>
+                            </h5>
+                            <div class="video-meta d-flex justify-content-between">
+                                <span><i class="bi bi-eye-fill"></i> {{ video.views }}</span>
+                                <span><i class="bi bi-hand-thumbs-up-fill"></i> {{ video.likes }}</span>
+                                {% if video.category %}
+                                <span>
+                                    <a href="{{ url_for('category_videos', slug=video.category.slug) }}" class="text-decoration-none">
+                                        <i class="bi bi-tag-fill"></i> {{ video.category.name }}
+                                    </a>
+                                </span>
+                                {% endif %}
+                            </div>
                         </div>
                     </div>
-                </a>
-                <div class="video-info">
-                    <h3 class="video-title">
-                        <a href="{{ url_for('video_detail', video_id=video.id) }}">{{ video.title }}</a>
-                    </h3>
-                    <p class="video-description">{{ video.description[:100] }}{% if video.description|length > 100 %}...{% endif %}</p>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="col-12">
+                <div class="alert alert-info">
+                    No featured videos available right now. Check back soon!
                 </div>
             </div>
-            {% endfor %}
-        </div>
+        {% endif %}
     </div>
 </section>
 
-<section class="latest-section">
-    <div class="container">
-        <h2 class="section-title">Latest Videos</h2>
-        <div class="video-grid">
+<!-- Latest Videos Section -->
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="border-start border-4 border-primary ps-3">Latest Videos</h2>
+        <a href="{{ url_for('videos') }}?sort=newest" class="btn btn-outline-primary">View All</a>
+    </div>
+    
+    <div class="row">
+        {% if latest_videos %}
             {% for video in latest_videos %}
-            <div class="video-card">
-                <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumbnail">
-                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
-                    <div class="video-info-overlay">
-                        <div class="video-views">
-                            <i data-feather="eye"></i>
-                            <span>{{ video.views }}</span>
+                <div class="col-lg-3 col-md-4 col-sm-6 mb-4">
+                    <div class="card video-card h-100">
+                        <div class="video-thumb">
+                            <a href="{{ url_for('video_detail', video_id=video.id) }}">
+                                {% if video.thumbnail_url %}
+                                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" class="card-img-top">
+                                {% else %}
+                                    <div class="bg-light d-flex align-items-center justify-content-center" style="height: 180px;">
+                                        <i class="bi bi-camera-video fs-1 text-muted"></i>
+                                    </div>
+                                {% endif %}
+                                {% if video.is_premium %}
+                                    <span class="badge bg-warning text-dark position-absolute top-0 end-0 m-2">Premium</span>
+                                {% endif %}
+                            </a>
                         </div>
-                        <div class="video-likes">
-                            <i data-feather="heart"></i>
-                            <span>{{ video.likes }}</span>
+                        <div class="card-body">
+                            <h5 class="card-title video-title">
+                                <a href="{{ url_for('video_detail', video_id=video.id) }}" class="text-decoration-none text-dark">
+                                    {{ video.title }}
+                                </a>
+                            </h5>
+                            <div class="video-meta d-flex justify-content-between">
+                                <span><i class="bi bi-eye-fill"></i> {{ video.views }}</span>
+                                <span><i class="bi bi-hand-thumbs-up-fill"></i> {{ video.likes }}</span>
+                                {% if video.category %}
+                                <span>
+                                    <a href="{{ url_for('category_videos', slug=video.category.slug) }}" class="text-decoration-none">
+                                        <i class="bi bi-tag-fill"></i> {{ video.category.name }}
+                                    </a>
+                                </span>
+                                {% endif %}
+                            </div>
                         </div>
                     </div>
-                </a>
-                <div class="video-info">
-                    <h3 class="video-title">
-                        <a href="{{ url_for('video_detail', video_id=video.id) }}">{{ video.title }}</a>
-                    </h3>
-                    <p class="video-description">{{ video.description[:100] }}{% if video.description|length > 100 %}...{% endif %}</p>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="col-12">
+                <div class="alert alert-info">
+                    No videos available right now. Check back soon!
                 </div>
             </div>
-            {% endfor %}
-        </div>
-        <div class="view-all-wrapper">
-            <a href="{{ url_for('videos') }}" class="btn btn-secondary">View All Videos</a>
-        </div>
+        {% endif %}
     </div>
 </section>
 
-<section class="cta-section">
-    <div class="container">
-        <div class="cta-content">
-            <h2>Ready to Start Uploading?</h2>
-            <p>Join our community and share your videos with the world.</p>
-            <a href="#" class="btn btn-primary">Get Started</a>
-        </div>
+<!-- Categories Section -->
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="border-start border-4 border-primary ps-3">Browse Categories</h2>
+    </div>
+    
+    <div class="row">
+        {% if categories %}
+            {% for category in categories %}
+                <div class="col-md-3 col-sm-6 mb-4">
+                    <a href="{{ url_for('category_videos', slug=category.slug) }}" class="text-decoration-none">
+                        <div class="card h-100 category-card">
+                            <div class="card-body text-center">
+                                <i class="bi bi-grid fs-1 mb-3 text-primary"></i>
+                                <h5 class="card-title">{{ category.name }}</h5>
+                                <p class="text-muted mb-0 small">{{ category.videos|length }} videos</p>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="col-12">
+                <div class="alert alert-info">
+                    No categories available.
+                </div>
+            </div>
+        {% endif %}
     </div>
 </section>
 {% endblock %}

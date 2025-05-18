@@ -1,0 +1,115 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Fetch Videos{% endblock %}
+{% block page_title %}Fetch Videos from External Sources{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Fetch Videos</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('admin_fetch') }}">
+                    <div class="mb-3">
+                        <label for="source" class="form-label">Video Source</label>
+                        <select class="form-select" id="source" name="source" required>
+                            <option value="" selected disabled>Select a source</option>
+                            <option value="eporner">EPorner</option>
+                        </select>
+                        <div class="form-text">Select the external source to fetch videos from.</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="search_term" class="form-label">Search Term</label>
+                        <input type="text" class="form-control" id="search_term" name="search_term" placeholder="Enter search keywords (optional)">
+                        <div class="form-text">Enter keywords to search for specific videos. Leave empty to fetch trending/popular videos.</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="category" class="form-label">Target Category</label>
+                        <select class="form-select" id="category" name="category">
+                            <option value="">-- No Category --</option>
+                            {% for category in categories %}
+                                <option value="{{ category.id }}">{{ category.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">Select a category to assign to the imported videos.</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="count" class="form-label">Number of Videos</label>
+                        <input type="number" class="form-control" id="count" name="count" min="1" max="50" value="10" required>
+                        <div class="form-text">How many videos to fetch (max 50).</div>
+                    </div>
+                    
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-cloud-download"></i> Fetch Videos
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">API Status</h5>
+            </div>
+            <div class="list-group list-group-flush">
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="mb-0">EPorner</h6>
+                            <small class="text-muted">Public API</small>
+                        </div>
+                        <span class="badge bg-success">Available</span>
+                    </div>
+                </div>
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="mb-0">StreamTape</h6>
+                            <small class="text-muted">Storage API</small>
+                        </div>
+                        <span class="badge {% if streamtape_api_key %}bg-success{% else %}bg-secondary{% endif %}">
+                            {% if streamtape_api_key %}Configured{% else %}Not Configured{% endif %}
+                        </span>
+                    </div>
+                </div>
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="mb-0">DoodStream</h6>
+                            <small class="text-muted">Storage API</small>
+                        </div>
+                        <span class="badge {% if doodstream_api_key %}bg-success{% else %}bg-secondary{% endif %}">
+                            {% if doodstream_api_key %}Configured{% else %}Not Configured{% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Instructions</h5>
+            </div>
+            <div class="card-body">
+                <p>Use this tool to fetch videos from external sources and add them to your VibeStream library. Follow these steps:</p>
+                <ol>
+                    <li>Select a video source (EPorner, etc.)</li>
+                    <li>Enter search terms (optional)</li>
+                    <li>Choose a category to assign to videos</li>
+                    <li>Specify how many videos to fetch</li>
+                    <li>Click "Fetch Videos" to start the import process</li>
+                </ol>
+                <p class="mb-0 text-muted small">Note: The fetching process may take a few moments. Videos will be added to your library and assigned to the selected category.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

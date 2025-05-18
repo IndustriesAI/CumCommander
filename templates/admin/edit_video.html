@@ -1,0 +1,150 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Edit Video - VibeStream Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Edit Video</h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <a href="{{ url_for('admin.videos') }}" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Back to Videos
+            </a>
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="btn btn-sm btn-outline-secondary" target="_blank">
+                <i class="bi bi-eye"></i> View Video
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Video Details</h5>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {{ form.csrf_token }}
+                    
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="{{ form.title.id }}" class="form-label">Title</label>
+                            {{ form.title(class="form-control") }}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="{{ form.category_id.id }}" class="form-label">Category</label>
+                            {{ form.category_id(class="form-select") }}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="{{ form.description.id }}" class="form-label">Description</label>
+                        {{ form.description(class="form-control", rows=4) }}
+                    </div>
+                    
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="{{ form.url.id }}" class="form-label">Video URL</label>
+                            {{ form.url(class="form-control") }}
+                            <div class="form-text">URL to the video player or embed</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="{{ form.thumbnail_url.id }}" class="form-label">Thumbnail URL</label>
+                            {{ form.thumbnail_url(class="form-control") }}
+                            <div class="form-text">URL to the video thumbnail image</div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="{{ form.tags.id }}" class="form-label">Tags</label>
+                        {{ form.tags(class="form-control") }}
+                        <div class="form-text">Comma-separated list of tags</div>
+                    </div>
+                    
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                {{ form.is_featured(class="form-check-input") }}
+                                <label class="form-check-label" for="{{ form.is_featured.id }}">Featured on Homepage</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                {{ form.is_premium(class="form-check-input") }}
+                                <label class="form-check-label" for="{{ form.is_premium.id }}">Premium Content</label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4">
+                        {{ form.submit(class="btn btn-primary") }}
+                        <a href="{{ url_for('admin.videos') }}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">Video Preview</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" class="img-fluid rounded">
+                </div>
+                
+                <div class="text-center">
+                    <a href="{{ url_for('video_detail', video_id=video.id) }}" class="btn btn-sm btn-primary" target="_blank">
+                        <i class="bi bi-play-fill"></i> Play Video
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Video Information</h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>ID</span>
+                        <span class="badge bg-secondary">{{ video.id }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Views</span>
+                        <span class="badge bg-primary rounded-pill">{{ video.views }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Likes</span>
+                        <span class="badge bg-primary rounded-pill">{{ video.likes }}</span>
+                    </li>
+                    {% if video.source_type %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Source</span>
+                        <span class="badge bg-info">{{ video.source_type }}</span>
+                    </li>
+                    {% endif %}
+                    {% if video.duration %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Duration</span>
+                        <span>{{ '%d:%02d'|format(video.duration // 60, video.duration % 60) }}</span>
+                    </li>
+                    {% endif %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Added</span>
+                        <span>{{ video.created_at.strftime('%Y-%m-%d') }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Last Updated</span>
+                        <span>{{ video.updated_at.strftime('%Y-%m-%d') }}</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

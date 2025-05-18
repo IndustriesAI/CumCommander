@@ -1,407 +1,209 @@
 """
 VibeStream - Database Models
+This module defines SQLAlchemy models for the application
 """
-from datetime import datetime
-import json
-import logging
-import uuid
+import datetime
+from dataclasses import dataclass
+from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
-from sqlalchemy.dialects.postgresql import JSON, UUID, JSONB
-from sqlalchemy.ext.mutable import MutableDict, MutableList
-from sqlalchemy import event
+from werkzeug.security import generate_password_hash, check_password_hash
 
-from app import db
+# Initialize SQLAlchemy
+db = SQLAlchemy()
 
-# User model
-class User(db.Model, UserMixin):
-    __tablename__ = "users"
-    
+# Association table for video-tag relationship
+video_tags = db.Table('video_tags',
+    db.Column('video_id', db.Integer, db.ForeignKey('video.id'), primary_key=True),
+    db.Column('tag_id', db.Integer, db.ForeignKey('tag.id'), primary_key=True)
+)
+
+class User(UserMixin, db.Model):
+    """User model for authentication and user management"""
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(64), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
-    password_hash = db.Column(db.String(256), nullable=False)
-    is_active = db.Column(db.Boolean, default=True)
+    password_hash = db.Column(db.String(256))
     is_admin = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    last_login = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
     
-    # Analytics relationships
-    view_events = db.relationship("ViewEvent", back_populates="user", lazy="dynamic")
-    engagement_events = db.relationship("EngagementEvent", back_populates="user", lazy="dynamic")
-    analytics = db.relationship("UserAnalytics", back_populates="user", uselist=False)
+    def set_password(self, password):
+        """Hash the password for secure storage"""
+        self.password_hash = generate_password_hash(password)
     
-    def __repr__(self):
-        return f"<User {self.username}>"
+    def check_password(self, password):
+        """Verify a password against the stored hash"""
+        return check_password_hash(self.password_hash, password)
 
-# Category model
-class Category(db.Model):
-    __tablename__ = "categories"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(64), nullable=False)
-    slug = db.Column(db.String(64), unique=True, nullable=False)
-    description = db.Column(db.Text, nullable=True)
-    is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    
-    # Relationships
-    videos = db.relationship("Video", back_populates="category")
-    
-    def __repr__(self):
-        return f"<Category {self.name}>"
 
-# Video model
 class Video(db.Model):
-    __tablename__ = "videos"
-    
+    """Video model for storing video information"""
     id = db.Column(db.Integer, primary_key=True)
-    source_id = db.Column(db.String(50), unique=True, nullable=False, index=True)
-    source_platform = db.Column(db.String(20), nullable=False, index=True)
-    title = db.Column(db.String(256), nullable=False)
-    duration = db.Column(db.Integer, nullable=False)
-    source_url = db.Column(db.String(512), nullable=True)
-    thumbnail_url = db.Column(db.String(512), nullable=False)
-    streamtape_url = db.Column(db.String(512), nullable=True)
-    streamtape_id = db.Column(db.String(50), nullable=True, index=True)
-    embed_code = db.Column(db.Text, nullable=True)
-    category_id = db.Column(db.Integer, db.ForeignKey("categories.id"), nullable=False, index=True)
-    tags = db.Column(JSONB, nullable=True)  # PostgreSQL JSONB for better performance
-    views = db.Column(db.Integer, default=0, index=True)
-    likes = db.Column(db.Integer, default=0)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
-    processed_at = db.Column(db.DateTime, nullable=True)
-    is_active = db.Column(db.Boolean, default=True, index=True)
-    is_featured = db.Column(db.Boolean, default=False, index=True)
-    is_trending = db.Column(db.Boolean, default=False, index=True)
-    seo_title = db.Column(db.String(256), nullable=True)
-    seo_description = db.Column(db.Text, nullable=True)
-    
-    # Relationships
-    category = db.relationship("Category", back_populates="videos")
-    monetization = db.relationship("VideoMonetization", back_populates="video", uselist=False)
-    
-    # Analytics relationships
-    view_events = db.relationship("ViewEvent", back_populates="video", lazy="dynamic")
-    engagement_events = db.relationship("EngagementEvent", back_populates="video", lazy="dynamic")
-    analytics = db.relationship("ContentAnalytics", back_populates="video", uselist=False)
-    
-    def __repr__(self):
-        return f"<Video {self.id} - {self.title}>"
-
-# Processing Queue model
-class ProcessingQueue(db.Model):
-    __tablename__ = "processing_queue"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    source_id = db.Column(db.String(50), unique=True, nullable=False)
-    source_platform = db.Column(db.String(20), nullable=False)
-    source_url = db.Column(db.String(512), nullable=True)
-    title = db.Column(db.String(256), nullable=True)
-    duration = db.Column(db.Integer, nullable=True)
-    thumbnail_url = db.Column(db.String(512), nullable=True)
-    category_id = db.Column(db.Integer, db.ForeignKey("categories.id"), nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    started_at = db.Column(db.DateTime, nullable=True)
-    completed_at = db.Column(db.DateTime, nullable=True)
-    processed_at = db.Column(db.DateTime, nullable=True)
-    priority = db.Column(db.Integer, default=1)
-    retries = db.Column(db.Integer, default=0)
-    status = db.Column(db.String(20), default="pending")  # pending, processing, completed, failed
-    error = db.Column(db.Text, nullable=True)
-    
-    # Relationships
-    category = db.relationship("Category")
-    
-    def __repr__(self):
-        return f"<ProcessingQueue {self.id} - {self.source_id}>"
-
-# Setting model
-class Setting(db.Model):
-    __tablename__ = "settings"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    key = db.Column(db.String(64), unique=True, nullable=False)
-    value = db.Column(db.Text, nullable=True)
-    
-    def __repr__(self):
-        return f"<Setting {self.key}>"
-
-# Monetization models
-class MonetizationLink(db.Model):
-    __tablename__ = "monetization_links"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(64), nullable=False)
-    base_url = db.Column(db.String(512), nullable=False)
-    affiliate_id = db.Column(db.String(128), nullable=True)
-    utm_source = db.Column(db.String(64), nullable=True)
-    utm_medium = db.Column(db.String(64), nullable=True)
-    utm_campaign = db.Column(db.String(64), nullable=True)
-    is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, nullable=True)
-    
-    # Commission settings
-    commission_type = db.Column(db.String(20), default="percentage")  # percentage, fixed
-    commission_rate = db.Column(db.Numeric(10, 2), default=0)
-    commission_fixed = db.Column(db.Numeric(10, 2), default=0)
-    currency = db.Column(db.String(3), default="USD")
-    
-    # Tracking settings
-    tracking_domain = db.Column(db.String(255), nullable=True)
-    tracking_parameter = db.Column(db.String(50), default="aff_id")
-    network_name = db.Column(db.String(100), nullable=True)
-    api_key = db.Column(db.String(255), nullable=True)
-    
-    # Performance metrics
-    click_count = db.Column(db.Integer, default=0)
-    conversion_count = db.Column(db.Integer, default=0)
-    total_earnings = db.Column(db.Numeric(10, 2), default=0)
-    
-    # Relationships
-    geo_targeting = db.relationship("GeoTargeting", back_populates="link")
-    primary_videos = db.relationship("VideoMonetization", foreign_keys="VideoMonetization.primary_link_id", back_populates="primary_link")
-    secondary_videos = db.relationship("VideoMonetization", foreign_keys="VideoMonetization.secondary_link_id", back_populates="secondary_link")
-    clicks = db.relationship("MonetizationClick", back_populates="link", lazy="dynamic")
-    
-    def __repr__(self):
-        return f"<MonetizationLink {self.name}>"
-        
-    def generate_tracking_url(self, click_id, extra_params=None):
-        """Generate a tracking URL with click_id"""
-        from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
-        
-        # Parse the base URL
-        parsed_url = urlparse(self.base_url)
-        query_params = dict(parse_qsl(parsed_url.query))
-        
-        # Add tracking parameters
-        query_params[self.tracking_parameter] = self.affiliate_id or ""
-        query_params["click_id"] = click_id
-        
-        # Add UTM parameters if available
-        if self.utm_source:
-            query_params["utm_source"] = self.utm_source
-        if self.utm_medium:
-            query_params["utm_medium"] = self.utm_medium
-        if self.utm_campaign:
-            query_params["utm_campaign"] = self.utm_campaign
-            
-        # Add any extra parameters
-        if extra_params and isinstance(extra_params, dict):
-            query_params.update(extra_params)
-            
-        # Rebuild the URL
-        url_parts = list(parsed_url)
-        url_parts[4] = urlencode(query_params)
-        
-        return urlunparse(url_parts)
-
-class GeoTargeting(db.Model):
-    __tablename__ = "geo_targeting"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    country_code = db.Column(db.String(2), unique=True, nullable=False)
-    link_id = db.Column(db.Integer, db.ForeignKey("monetization_links.id"), nullable=False)
-    priority = db.Column(db.Integer, default=0)
-    is_active = db.Column(db.Boolean, default=True)
-    
-    # Relationships
-    link = db.relationship("MonetizationLink", back_populates="geo_targeting")
-    
-    def __repr__(self):
-        return f"<GeoTargeting {self.country_code}>"
-
-class VideoMonetization(db.Model):
-    __tablename__ = "video_monetization"
-    
-    id = db.Column(db.Integer, primary_key=True)
-    video_id = db.Column(db.Integer, db.ForeignKey("videos.id"), unique=True, nullable=False)
-    monetization_type = db.Column(db.String(20), default="default")  # default, ads, links, both, none
-    ad_frequency = db.Column(db.Integer, nullable=True)  # seconds between ads
-    primary_link_id = db.Column(db.Integer, db.ForeignKey("monetization_links.id"), nullable=True)
-    secondary_link_id = db.Column(db.Integer, db.ForeignKey("monetization_links.id"), nullable=True)
-    is_active = db.Column(db.Boolean, default=True)
-    
-    # Display settings
-    display_mode = db.Column(db.String(20), default="standard")  # standard, popup, overlay, sidebar
-    display_timing = db.Column(db.String(20), default="immediate")  # immediate, delayed, end, interval
-    display_delay = db.Column(db.Integer, default=0)  # seconds to delay showing
-    
-    # Targeting settings
-    country_targeting = db.Column(db.Boolean, default=False)
-    included_countries = db.Column(db.String(512), nullable=True)  # Comma-separated country codes
-    excluded_countries = db.Column(db.String(512), nullable=True)  # Comma-separated country codes
-    
-    # Performance metrics
-    impression_count = db.Column(db.Integer, default=0)
-    click_count = db.Column(db.Integer, default=0)
-    conversion_count = db.Column(db.Integer, default=0)
-    total_earnings = db.Column(db.Numeric(10, 2), default=0)
-    
-    # Relationships
-    video = db.relationship("Video", back_populates="monetization")
-    primary_link = db.relationship("MonetizationLink", foreign_keys=[primary_link_id], back_populates="primary_videos")
-    secondary_link = db.relationship("MonetizationLink", foreign_keys=[secondary_link_id], back_populates="secondary_videos")
-    
-    def __repr__(self):
-        return f"<VideoMonetization {self.video_id} - {self.monetization_type}>"
-        
-    @property
-    def included_country_list(self):
-        """Return included countries as a list"""
-        if not self.included_countries:
-            return []
-        return [c.strip() for c in self.included_countries.split(',') if c.strip()]
-    
-    @property
-    def excluded_country_list(self):
-        """Return excluded countries as a list"""
-        if not self.excluded_countries:
-            return []
-        return [c.strip() for c in self.excluded_countries.split(',') if c.strip()]
-    
-    def should_display_for_country(self, country_code):
-        """Check if monetization should be shown for the given country"""
-        if not self.country_targeting:
-            return True
-            
-        if not country_code:
-            return True
-            
-        if self.excluded_country_list and country_code in self.excluded_country_list:
-            return False
-            
-        if self.included_country_list and country_code not in self.included_country_list:
-            return False
-            
-        return True
-
-
-# Analytics models
-class ViewEvent(db.Model):
-    """Video view event tracking"""
-    __tablename__ = "crux_view_events"
-    
-    id = db.Column(db.Integer, primary_key=True, index=True)
-    video_id = db.Column(db.Integer, db.ForeignKey("videos.id"), nullable=False)
-    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
-    session_id = db.Column(db.String(64), nullable=False)
-    ip_address = db.Column(db.String(45), nullable=True)
-    user_agent = db.Column(db.String(255), nullable=True)
-    referer = db.Column(db.String(255), nullable=True)
-    country_code = db.Column(db.String(2), nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    
-    # Duration watched in seconds
-    watch_duration = db.Column(db.Integer, default=0)
-    
-    # Percentage of video watched (0-100)
-    watch_percentage = db.Column(db.Float, default=0.0)
-    
-    # If the view was completed (watched > 80%)
-    completed = db.Column(db.Boolean, default=False)
-    
-    # Relationships
-    video = db.relationship("Video", back_populates="view_events")
-    user = db.relationship("User", back_populates="view_events")
-    
-    def __repr__(self):
-        return f"<ViewEvent {self.id} - Video {self.video_id}>"
-
-
-class EngagementEvent(db.Model):
-    """User engagement event tracking (likes, shares, etc.)"""
-    __tablename__ = "crux_engagement_events"
-    
-    id = db.Column(db.Integer, primary_key=True, index=True)
-    video_id = db.Column(db.Integer, db.ForeignKey("videos.id"), nullable=False)
-    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
-    session_id = db.Column(db.String(64), nullable=False)
-    
-    # Event type: like, share, comment, etc.
-    event_type = db.Column(db.String(32), nullable=False, index=True)
-    
-    # Additional event data as JSONB
-    event_data = db.Column(JSONB, nullable=True)
-    
-    ip_address = db.Column(db.String(45), nullable=True)
-    user_agent = db.Column(db.String(255), nullable=True)
-    country_code = db.Column(db.String(2), nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    
-    # Relationships
-    video = db.relationship("Video", back_populates="engagement_events")
-    user = db.relationship("User", back_populates="engagement_events")
-    
-    def __repr__(self):
-        return f"<EngagementEvent {self.id} - {self.event_type}>"
-
-
-class ContentAnalytics(db.Model):
-    """Content performance analytics"""
-    __tablename__ = "crux_content_analytics"
-    
-    id = db.Column(db.Integer, primary_key=True, index=True)
-    video_id = db.Column(db.Integer, db.ForeignKey("videos.id"), nullable=False, unique=True)
-    
-    # Performance metrics
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text)
+    slug = db.Column(db.String(250), unique=True)
+    duration = db.Column(db.Integer)  # Duration in seconds
     views = db.Column(db.Integer, default=0)
-    unique_viewers = db.Column(db.Integer, default=0)
     likes = db.Column(db.Integer, default=0)
-    shares = db.Column(db.Integer, default=0)
-    comments = db.Column(db.Integer, default=0)
+    thumbnail_url = db.Column(db.String(500))
+    video_url = db.Column(db.String(500))
+    embed_code = db.Column(db.Text)
+    is_active = db.Column(db.Boolean, default=True)
+    is_featured = db.Column(db.Boolean, default=False)
+    is_premium = db.Column(db.Boolean, default=False)
+    is_trending = db.Column(db.Boolean, default=False)
+    original_source = db.Column(db.String(100))  # Where the video was imported from
+    original_id = db.Column(db.String(100))      # Original ID from the source
+    source_url = db.Column(db.String(500))       # URL to the original source
     
-    # Engagement metrics
-    average_watch_duration = db.Column(db.Float, default=0.0)
-    average_watch_percentage = db.Column(db.Float, default=0.0)
-    completion_rate = db.Column(db.Float, default=0.0)
+    # Hosting provider specific fields
+    streamtape_id = db.Column(db.String(100))    # StreamTape file ID
+    streamtape_url = db.Column(db.String(500))   # StreamTape file URL
     
-    # Audience metrics
-    top_countries = db.Column(JSONB, nullable=True)  # Top 5 countries by views
+    doodstream_id = db.Column(db.String(100))    # DoodStream file ID
+    doodstream_url = db.Column(db.String(500))   # DoodStream file URL
     
-    # Content scores
-    engagement_score = db.Column(db.Float, default=0.0)
-    quality_score = db.Column(db.Float, default=0.0)
-    monetization_score = db.Column(db.Float, default=0.0)
+    mirrored_id = db.Column(db.String(100))      # Mirrored.to file ID
+    mirrored_url = db.Column(db.String(500))     # Mirrored.to file URL
+    mirrored_embed = db.Column(db.Text)          # Mirrored.to embed code
     
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    # SEO fields
+    seo_title = db.Column(db.String(200))
+    seo_description = db.Column(db.Text)
     
-    # Relationships
-    video = db.relationship("Video", back_populates="analytics")
+    # Related database objects
+    category_id = db.Column(db.Integer, db.ForeignKey('category.id'))
+    tags = db.relationship('Tag', secondary=video_tags, lazy='subquery',
+                          backref=db.backref('videos', lazy=True))
     
-    def __repr__(self):
-        return f"<ContentAnalytics - Video {self.video_id}>"
-
-
-class UserAnalytics(db.Model):
-    """User behavior analytics"""
-    __tablename__ = "crux_user_analytics"
-    
-    id = db.Column(db.Integer, primary_key=True, index=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, unique=True)
-    
-    # Activity metrics
-    videos_watched = db.Column(db.Integer, default=0)
-    total_watch_time = db.Column(db.Integer, default=0)  # in seconds
-    likes_given = db.Column(db.Integer, default=0)
-    comments_made = db.Column(db.Integer, default=0)
-    shares_made = db.Column(db.Integer, default=0)
-    
-    # Preference data
-    favorite_categories = db.Column(JSONB, nullable=True)  # Top 3 categories
-    peak_activity_hours = db.Column(JSONB, nullable=True)  # Hour -> view count mapping
-    
-    # Engagement scores
-    activity_score = db.Column(db.Float, default=0.0)
-    loyalty_score = db.Column(db.Float, default=0.0)
-    
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
-    
-    # Relationships
-    user = db.relationship("User", back_populates="analytics")
+    # Timestamps
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, 
+                           onupdate=datetime.datetime.utcnow)
     
     def __repr__(self):
-        return f"<UserAnalytics - User {self.user_id}>"
+        return f'<Video {self.title}>'
+    
+    def increment_views(self):
+        """Increment the view count for this video"""
+        self.views += 1
+        db.session.commit()
+        return self.views
+
+
+class Category(db.Model):
+    """Category model for organizing videos"""
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    slug = db.Column(db.String(120), unique=True, nullable=False)
+    description = db.Column(db.Text)
+    is_active = db.Column(db.Boolean, default=True)
+    videos = db.relationship('Video', backref='category', lazy=True)
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+    
+    def __repr__(self):
+        return f'<Category {self.name}>'
+
+
+class Tag(db.Model):
+    """Tag model for categorizing videos"""
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), nullable=False, unique=True)
+    slug = db.Column(db.String(70), unique=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+    
+    def __repr__(self):
+        return f'<Tag {self.name}>'
+
+
+class ProcessingQueue(db.Model):
+    """Queue for processing video imports"""
+    id = db.Column(db.Integer, primary_key=True)
+    source = db.Column(db.String(50), nullable=False)  # eporner, streamtape, etc.
+    video_id = db.Column(db.String(100))  # ID of the video in the source system
+    video_url = db.Column(db.String(500))  # URL to the video
+    status = db.Column(db.String(50), default='pending')  # pending, processing, completed, failed
+    error = db.Column(db.Text)  # Error message if status is 'failed'
+    result_video_id = db.Column(db.Integer, db.ForeignKey('video.id'))
+    result_video = db.relationship('Video', foreign_keys=[result_video_id])
+    video_metadata = db.Column(db.Text)  # JSON string with video metadata
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, 
+                           onupdate=datetime.datetime.utcnow)
+    
+    def __repr__(self):
+        return f'<ProcessingQueue {self.id}: {self.status}>'
+
+
+class Setting(db.Model):
+    """Application settings"""
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(100), unique=True, nullable=False)
+    value = db.Column(db.Text)
+    description = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, 
+                           onupdate=datetime.datetime.utcnow)
+    
+    def __repr__(self):
+        return f'<Setting {self.key}>'
+
+
+# Function to create default categories
+def create_default_categories():
+    """Initialize the database with default categories"""
+    default_categories = [
+        {'name': 'Featured', 'slug': 'featured', 'description': 'Featured videos'},
+        {'name': 'Popular', 'slug': 'popular', 'description': 'Popular videos'},
+        {'name': 'Newest', 'slug': 'newest', 'description': 'Recently added videos'},
+        {'name': 'Amateur', 'slug': 'amateur', 'description': 'Amateur videos'},
+        {'name': 'Anal', 'slug': 'anal', 'description': 'Anal videos'},
+        {'name': 'Asian', 'slug': 'asian', 'description': 'Asian videos'},
+        {'name': 'Big Tits', 'slug': 'big-tits', 'description': 'Big Tits videos'},
+        {'name': 'Blonde', 'slug': 'blonde', 'description': 'Blonde videos'},
+        {'name': 'Blowjob', 'slug': 'blowjob', 'description': 'Blowjob videos'},
+        {'name': 'Brunette', 'slug': 'brunette', 'description': 'Brunette videos'},
+        {'name': 'Compilation', 'slug': 'compilation', 'description': 'Compilation videos'},
+        {'name': 'Creampie', 'slug': 'creampie', 'description': 'Creampie videos'},
+        {'name': 'Cumshot', 'slug': 'cumshot', 'description': 'Cumshot videos'},
+        {'name': 'Lesbian', 'slug': 'lesbian', 'description': 'Lesbian videos'},
+        {'name': 'Masturbation', 'slug': 'masturbation', 'description': 'Masturbation videos'},
+        {'name': 'MILF', 'slug': 'milf', 'description': 'MILF videos'},
+        {'name': 'POV', 'slug': 'pov', 'description': 'POV videos'},
+        {'name': 'Pornstar', 'slug': 'pornstar', 'description': 'Pornstar videos'},
+        {'name': 'Teen', 'slug': 'teen', 'description': 'Teen videos'},
+        {'name': 'Threesome', 'slug': 'threesome', 'description': 'Threesome videos'},
+    ]
+    
+    for cat_data in default_categories:
+        # Check if category already exists
+        existing = Category.query.filter_by(slug=cat_data['slug']).first()
+        if not existing:
+            # Create new category
+            category = Category(
+                name=cat_data['name'],
+                slug=cat_data['slug'],
+                description=cat_data['description'],
+                is_active=True
+            )
+            db.session.add(category)
+    
+    db.session.commit()
+    return True
+
+
+# Function to create default admin user
+def create_admin_user(username='admin', password='admin123', email='admin@example.com'):
+    """Create the default admin user if it doesn't exist"""
+    # Check if admin user exists
+    admin = User.query.filter_by(username=username).first()
+    if not admin:
+        admin = User(
+            username=username,
+            email=email,
+            is_admin=True
+        )
+        admin.set_password(password)
+        db.session.add(admin)
+        db.session.commit()
+        return True
+    return False

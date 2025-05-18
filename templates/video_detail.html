@@ -1,139 +1,167 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 
-{% block title %}{{ title }}{% endblock %}
+{% block title %}{{ video.title }} - VibeStream{% endblock %}
+
+{% block extra_head %}
+<meta property="og:title" content="{{ video.seo_title or video.title }}">
+<meta property="og:description" content="{{ video.seo_description or video.description or 'Watch this video on VibeStream' }}">
+{% if video.thumbnail_url %}
+<meta property="og:image" content="{{ video.thumbnail_url }}">
+{% endif %}
+<meta property="og:type" content="video.other">
+<meta property="og:url" content="{{ request.url }}">
+{% endblock %}
 
 {% block content %}
-<section class="video-detail-section">
-    <div class="container">
-        <div class="video-detail-container">
-            <div class="video-player-container">
-                <div class="video-player">
-                    <iframe src="{{ video.url }}" frameborder="0" allowfullscreen></iframe>
+<div class="row">
+    <div class="col-lg-8">
+        <!-- Video Player -->
+        <div class="mb-4">
+            {% if video.mirrored_embed %}
+                <div class="video-embed-container">
+                    {{ video.mirrored_embed|safe }}
                 </div>
-                
-                <div class="video-actions">
-                    <div class="action-buttons">
-                        <button class="like-button" data-video-id="{{ video.id }}">
-                            <i data-feather="heart"></i>
-                            <span class="like-count">{{ video.likes }}</span>
-                        </button>
-                        <button class="share-button">
-                            <i data-feather="share-2"></i>
-                            <span>Share</span>
-                        </button>
-                        <button class="bookmark-button">
-                            <i data-feather="bookmark"></i>
-                            <span>Save</span>
-                        </button>
-                    </div>
-                    <div class="view-counter">
-                        <i data-feather="eye"></i>
-                        <span>{{ video.views }} views</span>
+            {% elif video.embed_code %}
+                <div class="video-embed-container">
+                    {{ video.embed_code|safe }}
+                </div>
+            {% elif video.mirrored_url %}
+                <div class="ratio ratio-16x9">
+                    <iframe class="video-iframe" src="{{ video.mirrored_url }}" allowfullscreen></iframe>
+                </div>
+            {% elif video.video_url %}
+                <div class="ratio ratio-16x9">
+                    <iframe class="video-iframe" src="{{ video.video_url }}" allowfullscreen></iframe>
+                </div>
+            {% else %}
+                <div class="ratio ratio-16x9 bg-light d-flex align-items-center justify-content-center">
+                    <div class="text-center text-muted">
+                        <i class="bi bi-film fs-1"></i>
+                        <p class="mt-2">Video not available</p>
                     </div>
                 </div>
-                
-                <div class="video-details">
-                    <h1 class="video-title">{{ video.title }}</h1>
-                    <div class="video-meta">
-                        <span class="upload-date">Uploaded on <time datetime="2025-01-01">January 1, 2025</time></span>
-                    </div>
-                    <div class="video-description">
-                        <p>{{ video.description }}</p>
-                    </div>
+            {% endif %}
+        </div>
+
+        <!-- Video Info -->
+        <div class="mb-4">
+            <h1>{{ video.title }}</h1>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="video-meta d-flex gap-3">
+                    <span><i class="bi bi-eye-fill"></i> {{ video.views }} views</span>
+                    <span><i class="bi bi-hand-thumbs-up-fill"></i> {{ video.likes }} likes</span>
+                    {% if video.duration %}
+                    <span><i class="bi bi-clock-fill"></i> {{ video.duration // 60 }}:{{ '%02d'|format(video.duration % 60) }}</span>
+                    {% endif %}
+                    <span><i class="bi bi-calendar-fill"></i> {{ video.created_at.strftime('%b %d, %Y') }}</span>
+                </div>
+                <div>
+                    {% if video.is_premium %}
+                    <span class="badge bg-warning text-dark">Premium</span>
+                    {% endif %}
+                    {% if video.is_featured %}
+                    <span class="badge bg-primary">Featured</span>
+                    {% endif %}
                 </div>
             </div>
             
-            <div class="related-videos-sidebar">
-                <h3>Recommended Videos</h3>
-                <div class="related-videos-list">
-                    <!-- Sample related videos, replace with actual related videos logic -->
-                    <div class="related-video-item">
-                        <a href="#" class="related-thumbnail">
-                            <img src="https://via.placeholder.com/160x90.png?text=Related+Video" alt="Related Video">
-                        </a>
-                        <div class="related-info">
-                            <h4><a href="#">How to Maximize Video Engagement</a></h4>
-                            <div class="related-meta">
-                                <span>1.2K views</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="related-video-item">
-                        <a href="#" class="related-thumbnail">
-                            <img src="https://via.placeholder.com/160x90.png?text=Related+Video" alt="Related Video">
-                        </a>
-                        <div class="related-info">
-                            <h4><a href="#">Advanced Content Strategies</a></h4>
-                            <div class="related-meta">
-                                <span>845 views</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="related-video-item">
-                        <a href="#" class="related-thumbnail">
-                            <img src="https://via.placeholder.com/160x90.png?text=Related+Video" alt="Related Video">
-                        </a>
-                        <div class="related-info">
-                            <h4><a href="#">Video SEO Techniques for 2025</a></h4>
-                            <div class="related-meta">
-                                <span>2.5K views</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            {% if video.category %}
+            <div class="mb-3">
+                <span class="me-2">Category:</span>
+                <a href="{{ url_for('category_videos', slug=video.category.slug) }}" class="badge bg-secondary text-decoration-none">
+                    {{ video.category.name }}
+                </a>
             </div>
-        </div>
-        
-        <div class="monetization-section">
-            <div class="monetization-banner">
-                <div class="banner-content">
-                    <h3>Premium Content Access</h3>
-                    <p>Unlock unlimited access to premium videos and advanced features.</p>
-                    <a href="#" class="btn btn-primary">Upgrade Now</a>
+            {% endif %}
+            
+            {% if video.tags %}
+            <div class="mb-3">
+                <span class="me-2">Tags:</span>
+                {% for tag in video.tags %}
+                <a href="#" class="badge bg-secondary text-decoration-none me-1">
+                    {{ tag.name }}
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+            
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">Description</h5>
+                </div>
+                <div class="card-body">
+                    {% if video.description %}
+                        <p>{{ video.description|nl2br }}</p>
+                    {% else %}
+                        <p class="text-muted">No description available.</p>
+                    {% endif %}
+                    
+                    {% if video.original_source %}
+                    <div class="mt-3 text-muted small">
+                        <p>Source: {{ video.original_source }}
+                        {% if video.source_url %}
+                            <a href="{{ video.source_url }}" target="_blank" class="text-decoration-none">
+                                <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                        {% endif %}
+                        </p>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
     </div>
-</section>
+    
+    <div class="col-lg-4">
+        <!-- Related Videos -->
+        <div class="mb-4">
+            <h3 class="border-start border-4 border-primary ps-3 mb-3">Related Videos</h3>
+            
+            {% if related_videos %}
+                {% for video in related_videos %}
+                    <div class="card mb-3">
+                        <div class="row g-0">
+                            <div class="col-4">
+                                <a href="{{ url_for('video_detail', video_id=video.id) }}">
+                                    {% if video.thumbnail_url %}
+                                        <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" class="img-fluid rounded-start" style="height: 100%; object-fit: cover;">
+                                    {% else %}
+                                        <div class="bg-light d-flex align-items-center justify-content-center h-100">
+                                            <i class="bi bi-camera-video text-muted"></i>
+                                        </div>
+                                    {% endif %}
+                                </a>
+                            </div>
+                            <div class="col-8">
+                                <div class="card-body p-2">
+                                    <h6 class="card-title mb-1" style="line-height: 1.2;">
+                                        <a href="{{ url_for('video_detail', video_id=video.id) }}" class="text-decoration-none text-dark">
+                                            {{ video.title }}
+                                        </a>
+                                    </h6>
+                                    <p class="card-text mb-0">
+                                        <small class="text-muted">{{ video.views }} views</small>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="alert alert-info">
+                    No related videos found.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-    // Like button functionality
-    document.querySelector('.like-button').addEventListener('click', function() {
-        const videoId = this.getAttribute('data-video-id');
-        const likeCount = this.querySelector('.like-count');
-        
-        // Send AJAX request to like endpoint
-        fetch(`/api/videos/${videoId}/like`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            likeCount.textContent = data.likes;
-            this.classList.add('liked');
-        })
-        .catch(error => {
-            console.error('Error liking video:', error);
-        });
-    });
-    
-    // Share button functionality
-    document.querySelector('.share-button').addEventListener('click', function() {
-        // Simple share dialog
-        if (navigator.share) {
-            navigator.share({
-                title: '{{ video.title }}',
-                url: window.location.href
-            })
-            .catch(error => console.log('Error sharing:', error));
-        } else {
-            // Fallback for browsers that don't support Web Share API
-            prompt('Copy this link:', window.location.href);
-        }
+    // Increment view count only once when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+        // View counting logic could be placed here
     });
 </script>
 {% endblock %}

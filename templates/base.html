@@ -3,124 +3,172 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}VibeStream{% endblock %}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>{% block title %}VibeStream - Video Tube Platform{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
     <style>
         body {
-            font-family: 'Arial', sans-serif;
+            padding-top: 70px;
             background-color: #f8f9fa;
-            color: #212529;
         }
-        .navbar {
-            background-color: #6f42c1;
-        }
-        .navbar-brand {
-            font-weight: bold;
-            color: white !important;
-        }
-        .nav-link {
-            color: rgba(255, 255, 255, 0.85) !important;
-        }
-        .nav-link:hover {
-            color: white !important;
-        }
-        .card {
+        .video-card {
             transition: transform 0.3s;
-            margin-bottom: 20px;
-            border: none;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 1.5rem;
         }
-        .card:hover {
+        .video-card:hover {
             transform: translateY(-5px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
         }
-        .card-img-top {
-            height: 200px;
+        .video-thumb {
+            position: relative;
+            overflow: hidden;
+            border-radius: 8px;
+        }
+        .video-thumb img {
+            width: 100%;
+            height: 180px;
             object-fit: cover;
+            transition: transform 0.5s;
+        }
+        .video-card:hover .video-thumb img {
+            transform: scale(1.05);
+        }
+        .video-info {
+            padding: 10px 0;
+        }
+        .video-title {
+            font-weight: 600;
+            margin-bottom: 5px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            height: 50px;
+        }
+        .video-meta {
+            color: #666;
+            font-size: 0.9rem;
+        }
+        .video-iframe {
+            aspect-ratio: 16/9;
+            width: 100%;
+            border-radius: 8px;
+        }
+        .custom-navbar {
+            background-color: #ffffff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
         }
         .footer {
-            background-color: #212529;
-            color: white;
-            padding: 20px 0;
-            margin-top: 50px;
+            background-color: #343a40;
+            color: #fff;
+            padding: 2rem 0;
+            margin-top: 2rem;
         }
-        .featured-section {
-            background-color: #e9ecef;
-            padding: 30px 0;
-            margin-bottom: 30px;
+        .btn-primary {
+            background-color: #5c67ff;
+            border-color: #5c67ff;
         }
-        .video-player {
-            background-color: #000;
-            width: 100%;
-            aspect-ratio: 16/9;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            margin-bottom: 20px;
-        }
-        .video-stats {
-            display: flex;
-            gap: 15px;
-            margin-bottom: 15px;
+        .btn-primary:hover {
+            background-color: #4a54e8;
+            border-color: #4a54e8;
         }
     </style>
+    {% block extra_head %}{% endblock %}
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark mb-4">
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg fixed-top custom-navbar">
         <div class="container">
-            <a class="navbar-brand" href="/">VibeStream</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+            <a class="navbar-brand fw-bold text-primary" href="{{ url_for('index') }}">
+                <i class="bi bi-play-circle-fill"></i> VibeStream
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" 
+                    aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav">
+                <ul class="navbar-nav me-auto">
                     <li class="nav-item">
-                        <a class="nav-link" href="/">Home</a>
+                        <a class="nav-link" href="{{ url_for('index') }}">Home</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="/videos">Videos</a>
+                        <a class="nav-link" href="{{ url_for('videos') }}">Videos</a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/premium">Premium</a>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Categories
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ url_for('category_videos', slug='music') }}">Music</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('category_videos', slug='gaming') }}">Gaming</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('category_videos', slug='comedy') }}">Comedy</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('category_videos', slug='education') }}">Education</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('category_videos', slug='entertainment') }}">Entertainment</a></li>
+                        </ul>
                     </li>
                 </ul>
+                <form class="d-flex" role="search">
+                    <input class="form-control me-2" type="search" placeholder="Search videos..." aria-label="Search">
+                    <button class="btn btn-outline-primary" type="submit">Search</button>
+                </form>
             </div>
         </div>
     </nav>
 
+    <!-- Flash Messages -->
+    <div class="container mt-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+    </div>
+
+    <!-- Main Content -->
     <div class="container">
         {% block content %}{% endblock %}
     </div>
 
-    <footer class="footer mt-auto py-3">
+    <!-- Footer -->
+    <footer class="footer mt-5">
         <div class="container">
             <div class="row">
                 <div class="col-md-4">
                     <h5>VibeStream</h5>
-                    <p>Your one-stop platform for video content aggregation and monetization.</p>
+                    <p>Your go-to platform for the best video content. Discover, watch, and share amazing videos.</p>
                 </div>
                 <div class="col-md-4">
                     <h5>Quick Links</h5>
                     <ul class="list-unstyled">
-                        <li><a href="/" class="text-white">Home</a></li>
-                        <li><a href="/videos" class="text-white">Videos</a></li>
-                        <li><a href="/premium" class="text-white">Premium</a></li>
+                        <li><a href="{{ url_for('index') }}" class="text-light">Home</a></li>
+                        <li><a href="{{ url_for('videos') }}" class="text-light">Videos</a></li>
+                        <li><a href="#" class="text-light">About Us</a></li>
+                        <li><a href="#" class="text-light">Contact</a></li>
                     </ul>
                 </div>
                 <div class="col-md-4">
-                    <h5>Contact</h5>
-                    <p>Email: support@vibestream.example.com</p>
+                    <h5>Connect With Us</h5>
+                    <div class="d-flex gap-3 fs-4">
+                        <a href="#" class="text-light"><i class="bi bi-facebook"></i></a>
+                        <a href="#" class="text-light"><i class="bi bi-twitter"></i></a>
+                        <a href="#" class="text-light"><i class="bi bi-instagram"></i></a>
+                        <a href="#" class="text-light"><i class="bi bi-youtube"></i></a>
+                    </div>
                 </div>
             </div>
-            <div class="row mt-3">
-                <div class="col text-center">
-                    <p>&copy; 2025 VibeStream. All rights reserved.</p>
-                </div>
+            <hr class="mt-4 bg-light">
+            <div class="text-center">
+                <p>&copy; 2025 VibeStream. All rights reserved.</p>
             </div>
         </div>
     </footer>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

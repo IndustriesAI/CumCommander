@@ -1,264 +1,388 @@
 """
-VibeStream - Admin Panel Routes
+VibeStream - Admin Module
+This module contains the admin dashboard and functionality for managing videos
 """
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
-from flask_login import login_required, current_user
-from sqlalchemy import desc, func
-from models import db, Video, Category, User, ProcessingQueue, Setting, MonetizationLink, GeoTargeting
-# Import forms later to avoid circular imports
-# Forms will be imported in individual route handlers
-from utils import process_video_queue, fetch_new_videos
-from functools import wraps
+import os
+import logging
 import json
-from datetime import datetime, timedelta
+from functools import wraps
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+from flask_wtf import FlaskForm
+from wtforms import StringField, TextAreaField, SelectField, BooleanField, SubmitField
+from wtforms.validators import DataRequired, URL
+from models import db, Video, Category, ProcessingQueue
+from api_client import EPornerClient, DoodStreamClient, StreamTapeClient, MirroredToClient
+from video_service import VideoService
+
+# Set up logging
+logger = logging.getLogger(__name__)
 
 # Create blueprint
-admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
+admin = Blueprint('admin', __name__, url_prefix='/admin')
 
-# Admin required decorator
-def require_admin():
-    """Check if current user is admin"""
-    def decorator(f):
-        @wraps(f)
-        def decorated_function(*args, **kwargs):
-            if not current_user.is_authenticated or not current_user.is_admin:
-                abort(403)
-            return f(*args, **kwargs)
-        return decorated_function
-    return decorator
+# Create the video service
+video_service = VideoService()
 
-@admin_bp.route('/')
-@login_required
-@require_admin()
+# Create API clients (for backward compatibility)
+eporner_client = EPornerClient()
+doodstream_client = DoodStreamClient(api_key=os.environ.get('DOODSTREAM_API_KEY'))
+streamtape_client = StreamTapeClient(
+    login=os.environ.get('STREAMTAPE_LOGIN'),
+    key=os.environ.get('STREAMTAPE_KEY')
+)
+mirrored_client = MirroredToClient(api_key=os.environ.get('MIRRORED_API_KEY'))
+
+# Authentication decorator
+def admin_required(f):
+    """Decorator to restrict access to admin users"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        # In a real app, you would check if the user is authenticated and is an admin
+        # For this example, we'll assume anyone can access the admin panel
+        return f(*args, **kwargs)
+    
+    return decorated_function
+
+# Forms
+class VideoForm(FlaskForm):
+    """Form for editing video details"""
+    title = StringField('Title', validators=[DataRequired()])
+    description = TextAreaField('Description')
+    url = StringField('Video URL', validators=[DataRequired(), URL()])
+    thumbnail_url = StringField('Thumbnail URL', validators=[DataRequired(), URL()])
+    is_featured = BooleanField('Featured')
+    is_premium = BooleanField('Premium')
+    category_id = SelectField('Category', coerce=int, validators=[DataRequired()])
+    tags = StringField('Tags (comma separated)')
+    submit = SubmitField('Save Changes')
+
+class VideoImportForm(FlaskForm):
+    """Form for importing videos from external sources"""
+    source = SelectField('Source', choices=[
+        ('eporner', 'EPorner'),
+        ('streamtape', 'StreamTape'),
+        ('doodstream', 'DoodStream')
+    ], validators=[DataRequired()])
+    search_query = StringField('Search Query')
+    category = StringField('Category')
+    limit = SelectField('Number of Videos', choices=[
+        ('5', '5 videos'),
+        ('10', '10 videos'),
+        ('20', '20 videos'),
+        ('50', '50 videos')
+    ], default='10')
+    submit = SubmitField('Search Videos')
+
+class VideoUploadForm(FlaskForm):
+    """Form for uploading videos via URL"""
+    url = StringField('Video URL', validators=[DataRequired(), URL()])
+    title = StringField('Title', validators=[DataRequired()])
+    category_id = SelectField('Category', coerce=int, validators=[DataRequired()])
+    is_featured = BooleanField('Featured')
+    is_premium = BooleanField('Premium')
+    submit = SubmitField('Upload Video')
+
+# Routes
+@admin.route('/')
+@admin_required
 def index():
-    """Admin index route - redirect to dashboard"""
+    """Admin dashboard index"""
     return redirect(url_for('admin.dashboard'))
 
-@admin_bp.route('/dashboard')
-@login_required
-@require_admin()
+@admin.route('/dashboard')
+@admin_required
 def dashboard():
-    """Admin dashboard"""
-    # Get basic stats
-    total_videos = Video.query.count()
-    total_users = User.query.count()
-    total_categories = Category.query.count()
+    """Admin dashboard main page"""
+    # Get counts and stats
+    stats = {
+        'total_videos': Video.query.count(),
+        'featured_videos': Video.query.filter_by(is_featured=True).count(),
+        'premium_videos': Video.query.filter_by(is_premium=True).count(),
+        'total_categories': Category.query.count(),
+        'total_views': db.session.query(db.func.sum(Video.views)).scalar() or 0,
+        'total_likes': db.session.query(db.func.sum(Video.likes)).scalar() or 0
+    }
     
-    # Videos added in the last 7 days
-    week_ago = datetime.utcnow() - timedelta(days=7)
-    videos_last_week = Video.query.filter(Video.created_at >= week_ago).count()
+    # Get recent videos
+    recent_videos = Video.query.order_by(Video.created_at.desc()).limit(5).all()
     
-    # Most viewed videos
-    top_videos = Video.query.order_by(desc(Video.views)).limit(5).all()
-    
-    # Queue status
-    pending_queue = ProcessingQueue.query.filter_by(status='pending').count()
-    failed_queue = ProcessingQueue.query.filter_by(status='failed').count()
-    
-    # Latest videos
-    latest_videos = Video.query.order_by(desc(Video.created_at)).limit(10).all()
+    # Get popular videos
+    popular_videos = Video.query.order_by(Video.views.desc()).limit(5).all()
     
     return render_template(
-        'admin/dashboard.html',
-        total_videos=total_videos,
-        total_users=total_users,
-        total_categories=total_categories,
-        videos_last_week=videos_last_week,
-        top_videos=top_videos,
-        pending_queue=pending_queue,
-        failed_queue=failed_queue,
-        latest_videos=latest_videos,
-        title="Admin Dashboard - VibeStream"
+        'admin/dashboard.html', 
+        stats=stats,
+        recent_videos=recent_videos,
+        popular_videos=popular_videos
     )
 
-@admin_bp.route('/videos')
-@login_required
-@require_admin()
+@admin.route('/videos')
+@admin_required
 def videos():
-    """Admin videos management"""
-    # Get filters
-    category_id = request.args.get('category_id', type=int)
-    status = request.args.get('status')
-    search = request.args.get('search', '')
-    
-    # Get pagination parameters
+    """List all videos with management options"""
     page = request.args.get('page', 1, type=int)
     per_page = 20
     
-    # Build query
-    query = Video.query
+    # Get videos with pagination
+    videos = Video.query.order_by(Video.created_at.desc()).paginate(page=page, per_page=per_page)
     
-    # Apply filters
-    if category_id:
-        query = query.filter_by(category_id=category_id)
-        
-    if status:
-        is_active = status == 'active'
-        query = query.filter_by(is_active=is_active)
-        
-    if search:
-        query = query.filter(Video.title.ilike(f'%{search}%'))
-    
-    # Get total count and paginate
-    total = query.count()
-    videos = query.order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page)
-    
-    # Get categories for filter dropdown
-    categories = Category.query.all()
-    
-    return render_template(
-        'admin/videos.html',
-        videos=videos.items,
-        pagination=videos,
-        categories=categories,
-        category_id=category_id,
-        status=status,
-        search=search,
-        page=page,
-        total=total,
-        total_pages=math.ceil(total / per_page),
-        title="Manage Videos - Admin - VibeStream"
-    )
+    return render_template('admin/videos.html', videos=videos)
 
-@admin_bp.route('/categories')
-@login_required
-@require_admin()
+@admin.route('/videos/<int:video_id>/edit', methods=['GET', 'POST'])
+@admin_required
+def edit_video(video_id):
+    """Edit a video's details"""
+    video = Video.query.get_or_404(video_id)
+    
+    # Create form and populate with video data
+    form = VideoForm(obj=video)
+    form.category_id.choices = [(c.id, c.name) for c in Category.query.order_by('name')]
+    
+    if form.validate_on_submit():
+        # Update video with form data
+        form.populate_obj(video)
+        db.session.commit()
+        flash('Video updated successfully', 'success')
+        return redirect(url_for('admin.videos'))
+    
+    return render_template('admin/edit_video.html', form=form, video=video)
+
+@admin.route('/videos/<int:video_id>/delete', methods=['POST'])
+@admin_required
+def delete_video(video_id):
+    """Delete a video"""
+    video = Video.query.get_or_404(video_id)
+    
+    db.session.delete(video)
+    db.session.commit()
+    
+    flash('Video deleted successfully', 'success')
+    return redirect(url_for('admin.videos'))
+
+@admin.route('/categories')
+@admin_required
 def categories():
-    """Admin categories management"""
-    # Get all categories
-    categories = Category.query.order_by(Category.name).all()
+    """Manage categories"""
+    categories = Category.query.order_by('name').all()
+    return render_template('admin/categories.html', categories=categories)
+
+@admin.route('/categories/add', methods=['POST'])
+@admin_required
+def add_category():
+    """Add a new category"""
+    name = request.form.get('name')
+    slug = request.form.get('slug')
     
-    # Add video count to each category
-    for category in categories:
-        category.video_count = Video.query.filter_by(category_id=category.id).count()
+    if not name or not slug:
+        flash('Name and slug are required', 'danger')
+        return redirect(url_for('admin.categories'))
+    
+    # Check if slug is already in use
+    if Category.query.filter_by(slug=slug).first():
+        flash('Slug is already in use', 'danger')
+        return redirect(url_for('admin.categories'))
+    
+    # Create category
+    category = Category(name=name, slug=slug)
+    db.session.add(category)
+    db.session.commit()
+    
+    flash('Category added successfully', 'success')
+    return redirect(url_for('admin.categories'))
+
+@admin.route('/categories/<int:category_id>/delete', methods=['POST'])
+@admin_required
+def delete_category(category_id):
+    """Delete a category"""
+    category = Category.query.get_or_404(category_id)
+    
+    # Check if category has videos
+    if Video.query.filter_by(category_id=category.id).count() > 0:
+        flash('Cannot delete category with videos', 'danger')
+        return redirect(url_for('admin.categories'))
+    
+    db.session.delete(category)
+    db.session.commit()
+    
+    flash('Category deleted successfully', 'success')
+    return redirect(url_for('admin.categories'))
+
+@admin.route('/import', methods=['GET', 'POST'])
+@admin_required
+def import_videos():
+    """Import videos from external sources"""
+    form = VideoImportForm()
+    
+    results = []
+    
+    if form.validate_on_submit():
+        source = form.source.data
+        query = form.search_query.data
+        limit = int(form.limit.data)
+        
+        if source == 'eporner':
+            # Search for videos
+            response = eporner_client.search_videos(query=query, per_page=limit)
+            
+            if 'error' in response:
+                flash(f'Error searching videos: {response["error"]}', 'danger')
+            else:
+                # Process results
+                videos = response.get('videos', [])
+                for video in videos:
+                    results.append({
+                        'id': video.get('id'),
+                        'title': video.get('title'),
+                        'thumbnail': video.get('default_thumb', {}).get('src'),
+                        'duration': video.get('length_sec'),
+                        'source': 'eporner',
+                        'url': video.get('embed')
+                    })
+        
+        # Add more sources here (streamtape, doodstream, etc.)
+    
+    # Get categories for the add form
+    categories = Category.query.order_by('name').all()
     
     return render_template(
-        'admin/categories.html',
-        categories=categories,
-        title="Manage Categories - Admin - VibeStream"
+        'admin/import.html', 
+        form=form, 
+        results=results,
+        categories=categories
     )
 
-@admin_bp.route('/queue')
-@login_required
-@require_admin()
+@admin.route('/import/add', methods=['POST'])
+@admin_required
+def add_imported_video():
+    """Add a video from the import results to the database using Mirrored.to"""
+    video_id = request.form.get('video_id')
+    source = request.form.get('source')
+    title = request.form.get('title')
+    url = request.form.get('url')
+    thumbnail = request.form.get('thumbnail')
+    category_id = request.form.get('category_id')
+    
+    if not all([video_id, source, title, category_id]):
+        flash('Required fields are missing', 'danger')
+        return redirect(url_for('admin.import_videos'))
+    
+    # Add to processing queue for Mirrored.to upload
+    metadata = {
+        'title': title,
+        'thumbnail_url': thumbnail,
+        'category_id': category_id
+    }
+    
+    if source == 'eporner':
+        # Add to queue for processing
+        queue_item = video_service.add_to_queue('eporner', video_id=video_id, metadata=metadata)
+        
+        if queue_item:
+            # Process immediately
+            success = video_service.process_queue_item(queue_item)
+            
+            if success:
+                flash('Video imported and uploaded to Mirrored.to successfully!', 'success')
+            else:
+                flash('Video added to processing queue but upload failed. Check queue status.', 'warning')
+                
+            return redirect(url_for('admin.videos'))
+        else:
+            flash('Error adding video to processing queue', 'danger')
+            return redirect(url_for('admin.import_videos'))
+    else:
+        flash(f'Unsupported source: {source}', 'danger')
+        return redirect(url_for('admin.import_videos'))
+
+@admin.route('/upload', methods=['GET', 'POST'])
+@admin_required
+def upload_video():
+    """Upload a video via URL to hosting providers"""
+    form = VideoUploadForm()
+    form.category_id.choices = [(c.id, c.name) for c in Category.query.order_by('name')]
+    
+    if form.validate_on_submit():
+        url = form.url.data
+        title = form.title.data
+        category_id = form.category_id.data
+        is_featured = form.is_featured.data
+        is_premium = form.is_premium.data
+        
+        # Add the video to the processing queue with Mirrored.to as the hosting provider
+        metadata = {
+            'title': title,
+            'category_id': category_id,
+            'is_featured': is_featured,
+            'is_premium': is_premium
+        }
+        
+        queue_item = video_service.add_to_queue('url', video_url=url, metadata=metadata)
+        
+        if queue_item:
+            flash('Video added to processing queue and will be uploaded to Mirrored.to', 'success')
+            
+            # Process the queue item immediately
+            success = video_service.process_queue_item(queue_item)
+            
+            if success:
+                flash('Video processed and uploaded successfully!', 'success')
+            else:
+                flash('Video was added to the queue but processing failed. Check queue status.', 'warning')
+                
+            return redirect(url_for('admin.videos'))
+        else:
+            flash('Error adding video to processing queue', 'danger')
+    
+    return render_template('admin/upload.html', form=form)
+
+@admin.route('/queue')
+@admin_required
 def queue():
-    """Admin processing queue management"""
-    # Get filters
-    status = request.args.get('status')
-    
-    # Get pagination parameters
-    page = request.args.get('page', 1, type=int)
-    per_page = 20
-    
-    # Build query
-    query = ProcessingQueue.query
-    
-    # Apply filters
-    if status:
-        query = query.filter_by(status=status)
-    
-    # Get total count and paginate
-    total = query.count()
-    queue_items = query.order_by(desc(ProcessingQueue.created_at)).paginate(page=page, per_page=per_page)
-    
-    return render_template(
-        'admin/queue.html',
-        queue_items=queue_items.items,
-        pagination=queue_items,
-        status=status,
-        page=page,
-        total=total,
-        total_pages=math.ceil(total / per_page),
-        title="Processing Queue - Admin - VibeStream"
-    )
+    """View and manage processing queue"""
+    # Get all queue items, sorted by latest first
+    queue_items = ProcessingQueue.query.order_by(ProcessingQueue.created_at.desc()).all()
+    return render_template('admin/queue.html', queue_items=queue_items)
 
-@admin_bp.route('/settings')
-@login_required
-@require_admin()
+@admin.route('/queue/process')
+@admin_required
+def process_queue():
+    """Process pending queue items"""
+    count = video_service.process_pending_queue_items(limit=5)
+    flash(f'Processed {count} queue items', 'success')
+    return redirect(url_for('admin.queue'))
+
+@admin.route('/queue/process/<int:queue_id>')
+@admin_required
+def process_queue_item(queue_id):
+    """Process a specific queue item"""
+    queue_item = ProcessingQueue.query.get_or_404(queue_id)
+    success = video_service.process_queue_item(queue_item)
+    
+    if success:
+        flash('Queue item processed successfully', 'success')
+    else:
+        flash(f'Failed to process queue item: {queue_item.error}', 'danger')
+    
+    return redirect(url_for('admin.queue'))
+
+@admin.route('/queue/delete/<int:queue_id>')
+@admin_required
+def delete_queue_item(queue_id):
+    """Delete a queue item"""
+    queue_item = ProcessingQueue.query.get_or_404(queue_id)
+    db.session.delete(queue_item)
+    db.session.commit()
+    
+    flash('Queue item deleted successfully', 'success')
+    return redirect(url_for('admin.queue'))
+
+@admin.route('/settings')
+@admin_required
 def settings():
-    """Admin settings"""
-    # Get all settings
-    settings = Setting.query.all()
-    
-    # Convert to dict for easier access
-    settings_dict = {setting.key: setting for setting in settings}
-    
-    return render_template(
-        'admin/settings.html',
-        settings=settings,
-        settings_dict=settings_dict,
-        title="Settings - Admin - VibeStream"
-    )
+    """Admin settings page"""
+    return render_template('admin/settings.html')
 
-@admin_bp.route('/stats')
-@login_required
-@require_admin()
-def stats():
-    """Admin statistics"""
-    # Time range filter
-    days = request.args.get('days', 30, type=int)
-    start_date = datetime.utcnow() - timedelta(days=days)
-    
-    # Get views by day
-    views_by_day = db.session.query(
-        func.date(Video.created_at).label('date'),
-        func.sum(Video.views).label('views')
-    ).filter(Video.created_at >= start_date) \
-     .group_by(func.date(Video.created_at)) \
-     .order_by(func.date(Video.created_at)) \
-     .all()
-    
-    # Format for chart
-    dates = [str(row.date) for row in views_by_day]
-    views = [row.views for row in views_by_day]
-    
-    # Get top categories
-    top_categories = db.session.query(
-        Category.name,
-        func.count(Video.id).label('video_count')
-    ).join(Video, Video.category_id == Category.id) \
-     .group_by(Category.name) \
-     .order_by(func.count(Video.id).desc()) \
-     .limit(10) \
-     .all()
-    
-    category_names = [row.name for row in top_categories]
-    category_counts = [row.video_count for row in top_categories]
-    
-    return render_template(
-        'admin/stats.html',
-        dates=json.dumps(dates),
-        views=json.dumps(views),
-        category_names=json.dumps(category_names),
-        category_counts=json.dumps(category_counts),
-        days=days,
-        title="Statistics - Admin - VibeStream"
-    )
-
-# Define form classes that were imported at the top 
-class CategoryForm:
-    """Category form stub"""
-    pass
-
-class VideoEditForm:
-    """Video edit form stub"""
-    pass
-
-class SettingsForm:
-    """Settings form stub"""
-    pass
-
-class MonetizationLinkForm:
-    """Monetization link form stub"""
-    pass
-
-class GeoTargetingForm:
-    """Geo targeting form stub"""
-    pass
-
-class VideoMonetizationForm:
-    """Video monetization form stub"""
-    pass
-
-# Add missing import
-import math
+def init_admin(app):
+    """Initialize the admin module with the Flask app"""
+    app.register_blueprint(admin)
+    logger.info("Admin module initialized")

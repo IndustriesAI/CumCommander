@@ -1,0 +1,103 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Processing Queue - Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <h1 class="h3 mb-4 text-gray-800">Processing Queue</h1>
+    
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">Video Processing Queue</h6>
+            <div>
+                <a href="{{ url_for('admin.process_queue') }}" class="btn btn-sm btn-primary">
+                    <i class="fas fa-sync-alt"></i> Process Pending
+                </a>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered" id="queueTable" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Source</th>
+                            <th>Video ID/URL</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Updated</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in queue_items %}
+                        <tr class="{% if item.status == 'failed' %}table-danger{% elif item.status == 'completed' %}table-success{% elif item.status == 'processing' %}table-warning{% endif %}">
+                            <td>{{ item.id }}</td>
+                            <td>{{ item.source }}</td>
+                            <td>
+                                {% if item.video_id %}
+                                    {{ item.video_id }}
+                                {% else %}
+                                    <small class="text-muted">{{ item.video_url[:50] }}{% if item.video_url|length > 50 %}...{% endif %}</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge 
+                                    {% if item.status == 'pending' %}badge-secondary{% endif %}
+                                    {% if item.status == 'processing' %}badge-warning{% endif %}
+                                    {% if item.status == 'completed' %}badge-success{% endif %}
+                                    {% if item.status == 'failed' %}badge-danger{% endif %}">
+                                    {{ item.status }}
+                                </span>
+                            </td>
+                            <td>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td>{{ item.updated_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td>
+                                {% if item.status == 'pending' or item.status == 'failed' %}
+                                <a href="{{ url_for('admin.process_queue_item', queue_id=item.id) }}" class="btn btn-sm btn-primary">
+                                    <i class="fas fa-play"></i> Process
+                                </a>
+                                {% endif %}
+                                
+                                {% if item.result_video_id %}
+                                <a href="{{ url_for('admin.edit_video', video_id=item.result_video_id) }}" class="btn btn-sm btn-info">
+                                    <i class="fas fa-edit"></i> Edit Video
+                                </a>
+                                {% endif %}
+                                
+                                <a href="{{ url_for('admin.delete_queue_item', queue_id=item.id) }}" class="btn btn-sm btn-danger" onclick="return confirm('Are you sure?')">
+                                    <i class="fas fa-trash"></i> Delete
+                                </a>
+                            </td>
+                        </tr>
+                        {% if item.error %}
+                        <tr class="table-danger">
+                            <td colspan="7">
+                                <strong>Error:</strong> {{ item.error }}
+                            </td>
+                        </tr>
+                        {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+                
+                {% if not queue_items %}
+                <div class="text-center p-4">
+                    <p class="text-muted mb-0">No items in the processing queue.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    $(document).ready(function() {
+        $('#queueTable').DataTable({
+            "order": [[0, "desc"]]
+        });
+    });
+</script>
+{% endblock %}

@@ -1,3 +1,0 @@
-"""
-VibeStream - Models Package
-"""

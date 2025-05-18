@@ -1,133 +1,121 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 
-{% block title %}Search Results for "{{ query }}" - VibeStream{% endblock %}
+{% block title %}Search Results - VibeStream{% endblock %}
 
 {% block content %}
-<div class="container my-4">
-    <div class="row">
-        <div class="col-md-9">
-            <h1 class="mb-4">Search Results for "{{ query }}"</h1>
-            
-            {% if videos.items %}
-            <p class="lead mb-4">Found {{ videos.total }} results</p>
-            
-            <div class="row">
-                {% for video in videos.items %}
-                <div class="col-md-4 mb-4">
-                    <div class="card video-card h-100">
-                        <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">
-                            <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="{{ video.title }}">
-                            <div class="duration-badge">{{ video.duration | format_duration }}</div>
+<div class="row mb-4">
+    <div class="col-md-8">
+        <h1 class="border-start border-4 border-primary ps-3">
+            {% if query %}
+                Search Results for "{{ query }}"
+            {% else %}
+                Search Videos
+            {% endif %}
+        </h1>
+    </div>
+</div>
+
+<div class="row">
+    {% if videos and videos.items %}
+        {% for video in videos.items %}
+            <div class="col-lg-3 col-md-4 col-sm-6 mb-4">
+                <div class="card video-card h-100">
+                    <div class="video-thumb">
+                        <a href="{{ url_for('video_detail', video_id=video.id) }}">
+                            {% if video.thumbnail_url %}
+                                <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" class="card-img-top">
+                            {% else %}
+                                <div class="bg-light d-flex align-items-center justify-content-center" style="height: 180px;">
+                                    <i class="bi bi-camera-video fs-1 text-muted"></i>
+                                </div>
+                            {% endif %}
+                            {% if video.is_premium %}
+                                <span class="badge bg-warning text-dark position-absolute top-0 end-0 m-2">Premium</span>
+                            {% endif %}
                         </a>
-                        <div class="card-body">
-                            <h5 class="card-title">
-                                <a href="{{ url_for('views.watch', video_id=video.id, slug=video.get_slug()) }}">{{ video.title }}</a>
-                            </h5>
-                            <div class="video-meta">
-                                <span class="views"><i class="bi bi-eye"></i> {{ video.views }}</span>
-                                <span class="likes"><i class="bi bi-heart"></i> {{ video.likes }}</span>
-                                {% if video.category %}
-                                <span class="category">
-                                    <a href="{{ url_for('views.category', slug=video.category.slug) }}">{{ video.category.name }}</a>
-                                </span>
-                                {% endif %}
-                            </div>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title video-title">
+                            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="text-decoration-none text-dark">
+                                {{ video.title }}
+                            </a>
+                        </h5>
+                        <div class="video-meta d-flex justify-content-between">
+                            <span><i class="bi bi-eye-fill"></i> {{ video.views }}</span>
+                            <span><i class="bi bi-hand-thumbs-up-fill"></i> {{ video.likes }}</span>
+                            {% if video.category %}
+                            <span>
+                                <a href="{{ url_for('category_videos', slug=video.category.slug) }}" class="text-decoration-none">
+                                    <i class="bi bi-tag-fill"></i> {{ video.category.name }}
+                                </a>
+                            </span>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
-                {% endfor %}
             </div>
-            
-            <!-- Pagination -->
-            {% if videos.pages > 1 %}
-            <nav aria-label="Page navigation" class="mt-4">
-                <ul class="pagination justify-content-center">
-                    {% if videos.has_prev %}
-                    <li class="page-item">
-                        <a class="page-link" href="{{ url_for('views.search', q=query, page=videos.prev_num) }}" aria-label="Previous">
-                            <span aria-hidden="true">&laquo;</span>
-                        </a>
-                    </li>
-                    {% else %}
-                    <li class="page-item disabled">
-                        <a class="page-link" href="#" aria-label="Previous">
-                            <span aria-hidden="true">&laquo;</span>
-                        </a>
-                    </li>
-                    {% endif %}
-                    
-                    {% for page_num in videos.iter_pages(left_edge=2, right_edge=2, left_current=1, right_current=1) %}
-                        {% if page_num %}
-                            {% if page_num == videos.page %}
-                            <li class="page-item active">
-                                <a class="page-link" href="{{ url_for('views.search', q=query, page=page_num) }}">{{ page_num }}</a>
-                            </li>
-                            {% else %}
-                            <li class="page-item">
-                                <a class="page-link" href="{{ url_for('views.search', q=query, page=page_num) }}">{{ page_num }}</a>
-                            </li>
-                            {% endif %}
-                        {% else %}
-                            <li class="page-item disabled">
-                                <a class="page-link" href="#">...</a>
-                            </li>
-                        {% endif %}
-                    {% endfor %}
-                    
-                    {% if videos.has_next %}
-                    <li class="page-item">
-                        <a class="page-link" href="{{ url_for('views.search', q=query, page=videos.next_num) }}" aria-label="Next">
-                            <span aria-hidden="true">&raquo;</span>
-                        </a>
-                    </li>
-                    {% else %}
-                    <li class="page-item disabled">
-                        <a class="page-link" href="#" aria-label="Next">
-                            <span aria-hidden="true">&raquo;</span>
-                        </a>
-                    </li>
-                    {% endif %}
-                </ul>
-            </nav>
-            {% endif %}
-            
-            {% else %}
+        {% endfor %}
+    {% elif query %}
+        <div class="col-12">
             <div class="alert alert-info">
-                No results found for "{{ query }}". Try a different search term.
-            </div>
-            {% endif %}
-        </div>
-        
-        <div class="col-md-3">
-            <div class="card mb-4">
-                <div class="card-header">
-                    Search Tips
-                </div>
-                <div class="card-body">
-                    <ul class="list-unstyled">
-                        <li><i class="bi bi-check-circle-fill text-success me-2"></i> Use specific keywords</li>
-                        <li><i class="bi bi-check-circle-fill text-success me-2"></i> Try different terms</li>
-                        <li><i class="bi bi-check-circle-fill text-success me-2"></i> Check spelling</li>
-                        <li><i class="bi bi-check-circle-fill text-success me-2"></i> Browse by category</li>
-                    </ul>
-                </div>
-            </div>
-            
-            <div class="card mb-4">
-                <div class="card-header">
-                    Categories
-                </div>
-                <div class="card-body">
-                    <ul class="list-group list-group-flush">
-                        {% for category in categories %}
-                        <li class="list-group-item">
-                            <a href="{{ url_for('views.category', slug=category.slug) }}">{{ category.name }}</a>
-                        </li>
-                        {% endfor %}
-                    </ul>
-                </div>
+                No videos found matching "{{ query }}". Try a different search term.
             </div>
         </div>
-    </div>
+    {% else %}
+        <div class="col-12">
+            <div class="alert alert-info">
+                Enter a search term to find videos.
+            </div>
+        </div>
+    {% endif %}
 </div>
+
+<!-- Pagination -->
+{% if videos and videos.items and videos.pages > 1 %}
+<nav aria-label="Page navigation" class="mt-4">
+    <ul class="pagination justify-content-center">
+        {% if videos.has_prev %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('search', q=query, page=videos.prev_num) }}" aria-label="Previous">
+                    <span aria-hidden="true">&laquo;</span>
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link">&laquo;</span>
+            </li>
+        {% endif %}
+        
+        {% for page_num in videos.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+            {% if page_num %}
+                {% if page_num == videos.page %}
+                    <li class="page-item active">
+                        <span class="page-link">{{ page_num }}</span>
+                    </li>
+                {% else %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('search', q=query, page=page_num) }}">{{ page_num }}</a>
+                    </li>
+                {% endif %}
+            {% else %}
+                <li class="page-item disabled">
+                    <span class="page-link">...</span>
+                </li>
+            {% endif %}
+        {% endfor %}
+        
+        {% if videos.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('search', q=query, page=videos.next_num) }}" aria-label="Next">
+                    <span aria-hidden="true">&raquo;</span>
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link">&raquo;</span>
+            </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
 {% endblock %}
