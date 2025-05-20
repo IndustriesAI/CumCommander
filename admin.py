@@ -38,10 +38,23 @@ def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         # In a real app, you would check if the user is authenticated and is an admin
-        # For this example, we'll assume anyone can access the admin panel
+        # For this example, we'll bypass authentication for demonstration
         return f(*args, **kwargs)
     
     return decorated_function
+
+@admin.route('/login', methods=['GET', 'POST'])
+def login():
+    """Admin login page"""
+    if request.method == 'POST':
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        # For demo purposes, any credentials will work
+        flash('Successfully logged in as admin', 'success')
+        return redirect(url_for('admin.dashboard'))
+    
+    return render_template('admin/login.html')
 
 # Forms
 class VideoForm(FlaskForm):
@@ -109,11 +122,27 @@ def dashboard():
     # Get popular videos
     popular_videos = Video.query.order_by(Video.views.desc()).limit(5).all()
     
+    # Get queue counts for the dashboard
+    queue_count = ProcessingQueue.query.count()
+    video_count = Video.query.count()
+    category_count = Category.query.count()
+    tag_count = 0  # We'll set to 0 if Tag model is not being used
+    
+    # Get pending queue items
+    pending_queue = ProcessingQueue.query.filter_by(status='pending').all()
+    pending_count = len(pending_queue)
+    
     return render_template(
         'admin/dashboard.html', 
         stats=stats,
         recent_videos=recent_videos,
-        popular_videos=popular_videos
+        popular_videos=popular_videos,
+        queue_count=queue_count,
+        video_count=video_count,
+        category_count=category_count,
+        tag_count=tag_count,
+        pending_queue=pending_queue,
+        pending_count=pending_count
     )
 
 @admin.route('/videos')
