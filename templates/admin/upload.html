@@ -1,0 +1,116 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Upload Video{% endblock %}
+{% block page_title %}Upload Video{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-10">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Upload Video to Mirrored.to</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('admin.upload_video') }}" enctype="multipart/form-data">
+                    {{ form.csrf_token }}
+                    
+                    <div class="row mb-3">
+                        <div class="col-md-12">
+                            <label for="url" class="form-label">Video URL</label>
+                            <input type="url" class="form-control" id="url" name="url" required 
+                                   placeholder="https://example.com/video.mp4" {% if form.url.data %}value="{{ form.url.data }}"{% endif %}>
+                            <small class="text-muted">Direct link to an MP4 or other video file</small>
+                            {% if form.url.errors %}
+                                <div class="invalid-feedback d-block">
+                                    {% for error in form.url.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="row mb-3">
+                        <div class="col-md-12">
+                            <label for="title" class="form-label">Title</label>
+                            <input type="text" class="form-control" id="title" name="title" required 
+                                   placeholder="Video title" {% if form.title.data %}value="{{ form.title.data }}"{% endif %}>
+                            {% if form.title.errors %}
+                                <div class="invalid-feedback d-block">
+                                    {% for error in form.title.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="category_id" class="form-label">Category</label>
+                            <select class="form-select" id="category_id" name="category_id">
+                                {% for value, label in form.category_id.choices %}
+                                <option value="{{ value }}" {% if form.category_id.data == value %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if form.category_id.errors %}
+                                <div class="invalid-feedback d-block">
+                                    {% for error in form.category_id.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="is_featured" name="is_featured"
+                                       {% if form.is_featured.data %}checked{% endif %}>
+                                <label class="form-check-label" for="is_featured">
+                                    Featured Video
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="is_premium" name="is_premium"
+                                       {% if form.is_premium.data %}checked{% endif %}>
+                                <label class="form-check-label" for="is_premium">
+                                    Premium Video
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="{{ url_for('admin.videos') }}" class="btn btn-outline-secondary">
+                            <i class="bi bi-arrow-left"></i> Back to Videos
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-cloud-upload"></i> Upload to Mirrored.to
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Mirrored.to API Status</h5>
+            </div>
+            <div class="card-body">
+                <div class="alert {% if mirrored_api_key %}alert-success{% else %}alert-warning{% endif %}">
+                    <i class="bi {% if mirrored_api_key %}bi-check-circle{% else %}bi-exclamation-triangle{% endif %}"></i>
+                    {% if mirrored_api_key %}
+                        Mirrored.to API key is configured
+                    {% else %}
+                        Mirrored.to API key is not configured. Please add MIRRORED_API_KEY to your environment variables.
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

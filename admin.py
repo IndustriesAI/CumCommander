@@ -330,7 +330,14 @@ def upload_video():
     form = VideoUploadForm()
     form.category_id.choices = [(c.id, c.name) for c in Category.query.order_by('name')]
     
+    # Check for Mirrored.to API key
+    mirrored_api_key = os.environ.get('MIRRORED_API_KEY')
+    
     if form.validate_on_submit():
+        if not mirrored_api_key:
+            flash('Mirrored.to API key is not configured. Please add MIRRORED_API_KEY to your environment variables.', 'danger')
+            return render_template('admin/upload.html', form=form, mirrored_api_key=mirrored_api_key)
+            
         url = form.url.data
         title = form.title.data
         category_id = form.category_id.data
@@ -362,7 +369,7 @@ def upload_video():
         else:
             flash('Error adding video to processing queue', 'danger')
     
-    return render_template('admin/upload.html', form=form)
+    return render_template('admin/upload.html', form=form, mirrored_api_key=mirrored_api_key)
 
 @admin.route('/queue')
 @admin_required
