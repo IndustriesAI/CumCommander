@@ -33,8 +33,14 @@ logger.info("VibeStream application starting...")
 from models import db, User, Video, Category, Tag, ProcessingQueue, Setting, video_tags
 from models import create_default_categories, create_admin_user
 
+# Import admin module
+from admin import admin as admin_blueprint
+
 # Initialize database with app
 db.init_app(app)
+
+# Register blueprints
+app.register_blueprint(admin_blueprint)
 
 # Initialize login manager
 login_manager = LoginManager()
