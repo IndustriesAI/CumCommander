@@ -10,30 +10,35 @@ import requests
 # Set up logging
 logger = logging.getLogger(__name__)
 
-class OpenRouterAPI:
-    """Client for interacting with the OpenRouter API"""
+class LLMClient:
+    """Client for text generation using OpenRouter API"""
     
-    BASE_URL = "https://openrouter.ai/api/v1"
-    
-    def __init__(self, api_key=None):
-        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
+    def __init__(self):
+        """Initialize the LLM client with the OpenRouter API key"""
+        self.api_key = os.environ.get("OPENROUTER_API_KEY")
+        self.base_url = "https://openrouter.ai/api/v1"
+        
+        # Use llama model by default (can be overridden in generate_text)
+        self.default_model = "meta-llama/llama-3-8b-instruct"
+        
         if not self.api_key:
-            logger.warning("OpenRouter API key not provided")
+            logger.warning("OpenRouter API key not provided - AI features will be disabled")
     
-    def chat_completion(self, messages, model="openai/gpt-4o", max_tokens=None, 
-                     temperature=0.7, response_format=None):
+    def generate_text(self, prompt, system_prompt=None, model=None, max_tokens=300, 
+                      temperature=0.7, json_response=False):
         """
-        Create a chat completion using OpenRouter API
+        Generate text using OpenRouter API
         
         Args:
-            messages (list): List of message objects
-            model (str): Model ID (default: gpt-4o)
-            max_tokens (int, optional): Maximum tokens to generate
+            prompt (str): User prompt text
+            system_prompt (str, optional): System instructions
+            model (str): Model ID
+            max_tokens (int): Maximum tokens to generate
             temperature (float): Sampling temperature
-            response_format (dict, optional): Response format specification
+            json_response (bool): Whether to request JSON response format
             
         Returns:
-            dict: API response
+            str: Generated text
         """
         if not self.api_key:
             return None
@@ -43,39 +48,52 @@ class OpenRouterAPI:
             "Content-Type": "application/json"
         }
         
+        # Build messages array
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        
+        # Use default model if none specified
+        model_to_use = model if model else self.default_model
+        
+        # Build request payload
         payload = {
-            "model": model,
+            "model": model_to_use,
             "messages": messages,
+            "max_tokens": max_tokens,
             "temperature": temperature
         }
         
-        if max_tokens:
-            payload["max_tokens"] = max_tokens
-            
-        if response_format:
-            payload["response_format"] = response_format
+        # Add JSON response format if requested
+        if json_response:
+            payload["response_format"] = {"type": "json_object"}
             
         try:
             response = requests.post(
-                f"{self.BASE_URL}/chat/completions",
+                f"{self.base_url}/chat/completions",
                 headers=headers,
                 json=payload
             )
             response.raise_for_status()
-            return response.json()
+            data = response.json()
+            
+            if 'choices' in data and len(data['choices']) > 0:
+                return data['choices'][0]['message']['content'].strip()
+            else:
+                logger.error("Invalid response format from API")
+                return None
+                
         except Exception as e:
-            logger.error(f"OpenRouter API request failed: {e}")
+            logger.error(f"LLM API request failed: {e}")
             return None
 
 class AIService:
     """Service for handling AI text generation and optimization"""
     
     def __init__(self):
-        """Initialize the AI service with the OpenRouter client"""
-        self.client = OpenRouterAPI()
-        
-        if not self.client.api_key:
-            logger.warning("OpenRouter API key not provided - AI features will be disabled")
+        """Initialize the AI service with the LLM client"""
+        self.client = LLMClient()
     
     def is_available(self):
         """Check if the AI service is available"""
@@ -109,22 +127,19 @@ Requirements:
 
 New title:"""
 
-            response = self.client.chat_completion(
-                messages=[
-                    {"role": "system", "content": "You are a professional SEO title generator."},
-                    {"role": "user", "content": prompt}
-                ],
-                model="openai/gpt-4o",  # Using OpenRouter with GPT-4o
+            system_prompt = "You are a professional SEO title generator."
+            new_title = self.client.generate_text(
+                prompt=prompt,
+                system_prompt=system_prompt,
                 max_tokens=100,
                 temperature=0.7
             )
             
-            if response and 'choices' in response and len(response['choices']) > 0:
-                new_title = response['choices'][0]['message']['content'].strip()
+            if new_title:
                 logger.info(f"Generated SEO title: {new_title}")
                 return new_title
             else:
-                logger.error("Failed to get valid response from OpenRouter API")
+                logger.error("Failed to generate SEO title")
                 return original_title
             
         except Exception as e:
@@ -159,19 +174,20 @@ Requirements:
 
 Description:"""
 
-            response = self.client.chat.completions.create(
-                model="gpt-4o",  # the newest OpenAI model is "gpt-4o" which was released May 13, 2024.
-                messages=[
-                    {"role": "system", "content": "You are a professional content writer specializing in engaging video descriptions."},
-                    {"role": "user", "content": prompt}
-                ],
+            system_prompt = "You are a professional content writer specializing in engaging video descriptions."
+            new_description = self.client.generate_text(
+                prompt=prompt,
+                system_prompt=system_prompt,
                 max_tokens=300,
                 temperature=0.7
             )
             
-            new_description = response.choices[0].message.content.strip()
-            logger.info(f"Generated SEO description for: {original_title}")
-            return new_description
+            if new_description:
+                logger.info(f"Generated SEO description for: {original_title}")
+                return new_description
+            else:
+                logger.error("Failed to generate SEO description")
+                return f"Watch {original_title} and more videos on VibeStream."
             
         except Exception as e:
             logger.error(f"Error generating SEO description: {e}")
@@ -203,29 +219,38 @@ Requirements:
 - Generate 5-10 relevant tags
 - Each tag should be 1-3 words
 - Include a mix of specific and general tags
-- Format your response as a JSON list of strings
-- Do not include any explanations, just the JSON array
+- Format your response as a JSON object with a single "tags" array containing the tags
+- Example format: {{"tags": ["tag1", "tag2", "tag3"]}}
+- Do not include any explanations, just the JSON object
 
 Tags:"""
 
-            response = self.client.chat.completions.create(
-                model="gpt-4o",  # the newest OpenAI model is "gpt-4o" which was released May 13, 2024.
-                messages=[
-                    {"role": "system", "content": "You are a video tagging specialist."},
-                    {"role": "user", "content": prompt}
-                ],
-                response_format={"type": "json_object"},
+            system_prompt = "You are a video tagging specialist."
+            tags_json = self.client.generate_text(
+                prompt=prompt,
+                system_prompt=system_prompt,
+                model="openai/gpt-4o",
                 max_tokens=150,
-                temperature=0.7
+                temperature=0.7,
+                json_response=True
             )
             
-            tags_json = response.choices[0].message.content.strip()
+            if not tags_json:
+                logger.error("Failed to generate tags")
+                return [w.lower() for w in title.split()[:5] if len(w) > 3]
+                
             try:
-                tags = json.loads(tags_json).get('tags', [])
-                logger.info(f"Generated tags: {tags}")
-                return tags
-            except (json.JSONDecodeError, AttributeError):
-                # If response isn't proper JSON or doesn't have 'tags' key
+                tags_data = json.loads(tags_json)
+                tags = tags_data.get('tags', [])
+                if tags:
+                    logger.info(f"Generated tags: {tags}")
+                    return tags
+                else:
+                    # If no tags found in JSON, extract words from the title
+                    return [w.lower() for w in title.split()[:5] if len(w) > 3]
+            except (json.JSONDecodeError, AttributeError) as e:
+                logger.error(f"Error parsing tags JSON: {e}")
+                # If response isn't proper JSON, try to extract tags from raw text
                 words = [w for w in tags_json.replace('[', '').replace(']', '').replace('"', '').split(',')]
                 return [w.strip().lower() for w in words if w.strip()]
                 
