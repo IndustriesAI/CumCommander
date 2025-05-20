@@ -22,13 +22,18 @@ def update_video_table():
     # Check if columns exist and add them if they don't
     columns_to_add = [
         ('description', 'TEXT'),
+        ('slug', 'VARCHAR(250)'),
         ('streamtape_id', 'VARCHAR(100)'),
         ('streamtape_url', 'VARCHAR(500)'),
         ('doodstream_id', 'VARCHAR(100)'),
         ('doodstream_url', 'VARCHAR(500)'),
         ('mirrored_id', 'VARCHAR(100)'),
         ('mirrored_url', 'VARCHAR(500)'),
-        ('mirrored_embed', 'TEXT')
+        ('mirrored_embed', 'TEXT'),
+        ('seo_title', 'VARCHAR(200)'),
+        ('seo_description', 'TEXT'),
+        ('is_premium', 'BOOLEAN'),
+        ('updated_at', 'DATETIME')
     ]
     
     for column_name, column_type in columns_to_add:
