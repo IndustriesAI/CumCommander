@@ -92,22 +92,21 @@
                     <div class="col-md-3 mb-4">
                         <div class="card video-result h-100">
                             <div class="import-thumb">
-                                <img src="{{ video.default_thumb }}" alt="{{ video.title }}">
-                                <div class="duration-badge">{{ '%d:%02d'|format(video.length_min, video.length_sec) }}</div>
+                                <img src="{{ video.thumbnail }}" alt="{{ video.title }}">
+                                <div class="duration-badge">{{ '%d:%02d'|format((video.duration or 0) // 60, (video.duration or 0) % 60) }}</div>
                             </div>
                             <div class="card-body">
                                 <h6 class="card-title result-title">{{ video.title }}</h6>
                                 <p class="card-text small text-muted">
-                                    <span class="me-2"><i class="bi bi-eye-fill"></i> {{ video.views_formatted }}</span>
-                                    <span><i class="bi bi-hand-thumbs-up-fill"></i> {{ video.rate }}</span>
+                                    <span class="me-2"><i class="bi bi-collection-play"></i> {{ video.source }}</span>
+                                    <span><i class="bi bi-clock"></i> {{ (video.duration or 0) // 60 }}m {{ (video.duration or 0) % 60 }}s</span>
                                 </p>
                                 <form action="{{ url_for('admin.add_imported_video') }}" method="post">
-                                    <input type="hidden" name="source" value="eporner">
-                                    <input type="hidden" name="source_id" value="{{ video.id }}">
+                                    <input type="hidden" name="source" value="{{ video.source }}">
+                                    <input type="hidden" name="video_id" value="{{ video.id }}">
                                     <input type="hidden" name="title" value="{{ video.title }}">
-                                    <input type="hidden" name="description" value="{{ video.description or '' }}">
-                                    <input type="hidden" name="thumbnail_url" value="{{ video.default_thumb }}">
-                                    <input type="hidden" name="video_url" value="{{ video.embed_url }}">
+                                    <input type="hidden" name="thumbnail" value="{{ video.thumbnail }}">
+                                    <input type="hidden" name="url" value="{{ video.url }}">
                                     <input type="hidden" name="embed_url" value="{{ video.embed_url }}">
                                     <input type="hidden" name="duration" value="{{ video.length_min * 60 + video.length_sec }}">
                                     <input type="hidden" name="tags" value="{{ video.keywords|join(',') if video.keywords else '' }}">
