@@ -283,7 +283,10 @@ def import_videos():
 @admin.route('/import/add', methods=['POST'])
 @admin_required
 def add_imported_video():
-    """Add a video from the import results to the database using Mirrored.to"""
+    """Add a video from the import results to the database using Mirrored.to and AI SEO optimization"""
+    # Import AI service for SEO optimization
+    from ai_service import ai_service
+    
     video_id = request.form.get('video_id')
     source = request.form.get('source')
     title = request.form.get('title')
@@ -295,11 +298,38 @@ def add_imported_video():
         flash('Required fields are missing', 'danger')
         return redirect(url_for('admin.import_videos'))
     
-    # Add to processing queue for Mirrored.to upload
+    # Check if we can use AI to generate SEO content
+    use_ai = ai_service.is_available()
+    if use_ai:
+        # Generate SEO-optimized title and description
+        try:
+            seo_title = ai_service.generate_seo_title(title)
+            seo_description = ai_service.generate_seo_description(title)
+            tags = ai_service.generate_tags(title)
+            
+            flash('Generated SEO-optimized content using AI', 'success')
+        except Exception as e:
+            logger.error(f"Error generating AI content: {e}")
+            seo_title = title
+            seo_description = f"Watch {title} and more videos on VibeStream."
+            tags = []
+            flash('Failed to generate AI content, using original title', 'warning')
+            use_ai = False
+    else:
+        seo_title = title
+        seo_description = f"Watch {title} and more videos on VibeStream."
+        tags = []
+        flash('OpenAI API key not configured. Using original title.', 'info')
+    
+    # Add to processing queue for Mirrored.to upload with SEO content
     metadata = {
-        'title': title,
+        'title': seo_title,
+        'original_title': title,
+        'description': seo_description,
         'thumbnail_url': thumbnail,
-        'category_id': category_id
+        'category_id': category_id,
+        'is_seo_optimized': use_ai,
+        'tags': tags
     }
     
     if source == 'eporner':
@@ -311,7 +341,10 @@ def add_imported_video():
             success = video_service.process_queue_item(queue_item)
             
             if success:
-                flash('Video imported and uploaded to Mirrored.to successfully!', 'success')
+                if use_ai:
+                    flash('Video imported, SEO-optimized, and uploaded to Mirrored.to successfully!', 'success')
+                else:
+                    flash('Video imported and uploaded to Mirrored.to successfully!', 'success')
             else:
                 flash('Video added to processing queue but upload failed. Check queue status.', 'warning')
                 

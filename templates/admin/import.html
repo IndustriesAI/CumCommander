@@ -107,9 +107,7 @@
                                     <input type="hidden" name="title" value="{{ video.title }}">
                                     <input type="hidden" name="thumbnail" value="{{ video.thumbnail }}">
                                     <input type="hidden" name="url" value="{{ video.url }}">
-                                    <input type="hidden" name="embed_url" value="{{ video.embed_url }}">
-                                    <input type="hidden" name="duration" value="{{ video.length_min * 60 + video.length_sec }}">
-                                    <input type="hidden" name="tags" value="{{ video.keywords|join(',') if video.keywords else '' }}">
+                                    <input type="hidden" name="duration" value="{{ video.duration or 0 }}">
                                     
                                     <div class="mb-3">
                                         <label for="category_id_{{ loop.index }}" class="form-label">Category</label>
