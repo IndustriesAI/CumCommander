@@ -64,7 +64,7 @@ def process_demo_video(video):
         
         # Show final result
         logger.info("Pipeline completed!")
-        print_video_status(video)
+        print_video_status(video.id)
 
 def upload_to_hosts(video):
     """Upload the video to hosting providers"""
@@ -156,14 +156,14 @@ def optimize_seo(video):
         
         try:
             logger.info("Generating SEO title...")
-            seo_title = ai_service.generate_seo_title(video.original_title or video.title)
+            seo_title = ai_service.generate_seo_title(video.title)
             
             logger.info("Generating SEO description...")
-            seo_description = ai_service.generate_seo_description(video.original_title or video.title)
+            seo_description = ai_service.generate_seo_description(video.title)
             
             logger.info("Generating tags...")
             tags = ai_service.generate_tags(
-                title=video.original_title or video.title,
+                title=video.title,
                 description=video.description
             )
             
@@ -222,11 +222,14 @@ def create_monetization(video):
         
         return monetized_links
 
-def print_video_status(video):
+def print_video_status(video_id):
     """Print the current status of the video"""
     with app.app_context():
-        # Refresh video from database
-        db.session.refresh(video)
+        # Get video from database
+        video = Video.query.get(video_id)
+        if not video:
+            logger.error(f"Video with ID {video_id} not found")
+            return
         
         print("\n" + "=" * 50)
         print(" PIPELINE RESULT ".center(50, "="))
@@ -234,11 +237,12 @@ def print_video_status(video):
         
         print(f"Video ID: {video.id}")
         print(f"Title: {video.title}")
-        print(f"Original Title: {video.original_title}")
         print(f"Description: {video.description[:100]}...")
-        print(f"Uploaded: {'✓' if video.is_uploaded else '✗'}")
-        print(f"SEO Optimized: {'✓' if video.is_seo_optimized else '✗'}")
-        print(f"Monetized: {'✓' if video.is_monetized else '✗'}")
+        print(f"Category: {video.category.name if video.category else 'None'}")
+        print(f"StreamTape URL: {video.streamtape_url if hasattr(video, 'streamtape_url') else 'None'}")
+        print(f"Mirrored URL: {video.mirrored_url if hasattr(video, 'mirrored_url') else 'None'}")
+        print(f"SEO Title: {video.seo_title if hasattr(video, 'seo_title') and video.seo_title else 'None'}")
+        print(f"Tags: {video.tags_json if hasattr(video, 'tags_json') and video.tags_json else 'None'}")
         
         if video.mirrored_url:
             print(f"Mirrored.to URL: {video.mirrored_url}")
