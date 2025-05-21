@@ -283,9 +283,18 @@ def import_videos():
 @admin.route('/import/add', methods=['POST'])
 @admin_required
 def add_imported_video():
-    """Add a video from the import results to the database using Mirrored.to and AI SEO optimization"""
-    # Import AI service for SEO optimization
+    """Add a video from the import results to the database using Celery for automated processing"""
+    # Import AI service and try to import Celery tasks
     from ai_service import ai_service
+    
+    try:
+        # Import Celery task for video processing
+        from tasks import process_video
+        celery_available = True
+        logger.info("Celery tasks available for automated processing")
+    except ImportError:
+        celery_available = False
+        logger.warning("Celery tasks not available, falling back to direct processing")
     
     video_id = request.form.get('video_id')
     source = request.form.get('source')
@@ -293,65 +302,108 @@ def add_imported_video():
     url = request.form.get('url')
     thumbnail = request.form.get('thumbnail')
     category_id = request.form.get('category_id')
+    is_featured = 'is_featured' in request.form
+    is_premium = 'is_premium' in request.form
     
     if not all([video_id, source, title, category_id]):
         flash('Required fields are missing', 'danger')
         return redirect(url_for('admin.import_videos'))
     
-    # Check if we can use AI to generate SEO content
-    use_ai = ai_service.is_available()
-    if use_ai:
-        # Generate SEO-optimized title and description
+    # Create or find the video in our database
+    existing_video = Video.query.filter_by(source=source, source_id=video_id).first()
+    
+    if existing_video:
+        flash(f'Video with source ID {video_id} already exists in the database', 'warning')
+        return redirect(url_for('admin.videos'))
+    
+    # Create new video
+    new_video = Video(
+        title=title,
+        original_title=title,
+        description=f"Watch {title} and more videos on VibeStream.",
+        thumbnail_url=thumbnail,
+        source=source,
+        source_id=video_id,
+        source_url=url,
+        category_id=int(category_id),
+        is_featured=is_featured,
+        is_premium=is_premium,
+        is_active=True,
+        is_processing=True
+    )
+    
+    db.session.add(new_video)
+    db.session.commit()
+    
+    # Create queue item
+    queue_item = ProcessingQueue(
+        video_id=new_video.id,
+        source=source,
+        source_id=video_id,
+        status='pending',
+        video_metadata=json.dumps({
+            'title': title,
+            'url': url,
+            'thumbnail': thumbnail,
+            'category_id': category_id,
+            'is_featured': is_featured,
+            'is_premium': is_premium
+        })
+    )
+    
+    db.session.add(queue_item)
+    db.session.commit()
+    
+    # Process using Celery if available
+    if celery_available:
         try:
-            seo_title = ai_service.generate_seo_title(title)
-            seo_description = ai_service.generate_seo_description(title)
-            tags = ai_service.generate_tags(title)
+            # Start Celery task
+            task_result = process_video.delay(new_video.id)
             
-            flash('Generated SEO-optimized content using AI', 'success')
+            # Update queue item with task ID
+            queue_item.task_id = task_result.id
+            db.session.commit()
+            
+            flash(f'Video added to processing queue. Automated processing started!', 'success')
+            return redirect(url_for('admin.queue'))
+            
         except Exception as e:
-            logger.error(f"Error generating AI content: {e}")
-            seo_title = title
-            seo_description = f"Watch {title} and more videos on VibeStream."
-            tags = []
-            flash('Failed to generate AI content, using original title', 'warning')
-            use_ai = False
-    else:
-        seo_title = title
-        seo_description = f"Watch {title} and more videos on VibeStream."
-        tags = []
-        flash('OpenAI API key not configured. Using original title.', 'info')
+            logger.error(f"Failed to start Celery task: {e}")
+            flash(f'Automated processing unavailable. Falling back to direct processing.', 'warning')
+            # Fall back to direct processing
     
-    # Add to processing queue for Mirrored.to upload with SEO content
-    metadata = {
-        'title': seo_title,
-        'original_title': title,
-        'description': seo_description,
-        'thumbnail_url': thumbnail,
-        'category_id': category_id,
-        'is_seo_optimized': use_ai,
-        'tags': tags
-    }
-    
+    # Process directly if Celery not available or failed
     if source == 'eporner':
-        # Add to queue for processing
-        queue_item = video_service.add_to_queue('eporner', video_id=video_id, metadata=metadata)
-        
-        if queue_item:
-            # Process immediately
-            success = video_service.process_queue_item(queue_item)
-            
-            if success:
-                if use_ai:
-                    flash('Video imported, SEO-optimized, and uploaded to Mirrored.to successfully!', 'success')
-                else:
-                    flash('Video imported and uploaded to Mirrored.to successfully!', 'success')
-            else:
-                flash('Video added to processing queue but upload failed. Check queue status.', 'warning')
+        # Use AI to generate SEO content if available
+        use_ai = ai_service.is_available()
+        if use_ai:
+            try:
+                seo_title = ai_service.generate_seo_title(title)
+                seo_description = ai_service.generate_seo_description(title)
+                tags = ai_service.generate_tags(title)
                 
-            return redirect(url_for('admin.videos'))
+                # Update video with SEO content
+                new_video.title = seo_title
+                new_video.description = seo_description
+                db.session.commit()
+                
+                flash('Generated SEO-optimized content using AI', 'success')
+            except Exception as e:
+                logger.error(f"Error generating AI content: {e}")
+                flash('Failed to generate AI content, using original title', 'warning')
+        
+        # Process the queue item directly
+        success = video_service.process_queue_item(queue_item)
+        
+        if success:
+            if use_ai:
+                flash('Video imported, SEO-optimized, and uploaded successfully!', 'success')
+            else:
+                flash('Video imported and uploaded successfully!', 'success')
         else:
-            flash('Error adding video to processing queue', 'danger')
-            return redirect(url_for('admin.import_videos'))
+            flash('Video added to processing queue but upload failed. Check queue status.', 'warning')
+            
+        return redirect(url_for('admin.videos'))
     else:
         flash(f'Unsupported source: {source}', 'danger')
         return redirect(url_for('admin.import_videos'))
