@@ -411,12 +411,21 @@ def add_imported_video():
 @admin.route('/upload', methods=['GET', 'POST'])
 @admin_required
 def upload_video():
-    """Upload a video via URL to hosting providers"""
+    """Upload a video via URL to hosting providers with automated Celery processing"""
     form = VideoUploadForm()
     form.category_id.choices = [(c.id, c.name) for c in Category.query.order_by('name')]
     
-    # Check for Mirrored.to API key
+    # Check for API keys
     mirrored_api_key = os.environ.get('MIRRORED_API_KEY')
+    
+    # Try to import Celery tasks
+    try:
+        from tasks import process_video
+        celery_available = True
+        logger.info("Celery tasks available for automated processing")
+    except ImportError:
+        celery_available = False
+        logger.warning("Celery tasks not available, falling back to direct processing")
     
     if form.validate_on_submit():
         if not mirrored_api_key:
@@ -429,68 +438,209 @@ def upload_video():
         is_featured = form.is_featured.data
         is_premium = form.is_premium.data
         
-        # Add the video to the processing queue with Mirrored.to as the hosting provider
-        metadata = {
-            'title': title,
-            'category_id': category_id,
-            'is_featured': is_featured,
-            'is_premium': is_premium
-        }
+        # Create a new video entry
+        new_video = Video(
+            title=title,
+            original_title=title,
+            description=f"Watch {title} and more videos on VibeStream.",
+            source="url_upload",
+            source_url=url,
+            category_id=category_id,
+            is_featured=is_featured,
+            is_premium=is_premium,
+            is_active=True,
+            is_processing=True
+        )
         
-        queue_item = video_service.add_to_queue('url', video_url=url, metadata=metadata)
+        db.session.add(new_video)
+        db.session.commit()
         
-        if queue_item:
-            flash('Video added to processing queue and will be uploaded to Mirrored.to', 'success')
-            
-            # Process the queue item immediately
-            success = video_service.process_queue_item(queue_item)
-            
-            if success:
-                flash('Video processed and uploaded successfully!', 'success')
-            else:
-                flash('Video was added to the queue but processing failed. Check queue status.', 'warning')
+        # Create a queue entry
+        queue_item = ProcessingQueue(
+            video_id=new_video.id,
+            source="url",
+            status='pending',
+            video_metadata=json.dumps({
+                'title': title,
+                'url': url,
+                'category_id': category_id,
+                'is_featured': is_featured,
+                'is_premium': is_premium
+            })
+        )
+        
+        db.session.add(queue_item)
+        db.session.commit()
+        
+        # Use Celery for automated processing if available
+        if celery_available:
+            try:
+                # Start Celery task chain
+                task_result = process_video.delay(new_video.id)
                 
-            return redirect(url_for('admin.videos'))
+                # Update queue item with task ID
+                queue_item.task_id = task_result.id
+                db.session.commit()
+                
+                flash(f'Video added to processing queue. Automated processing started!', 'success')
+                return redirect(url_for('admin.queue'))
+                
+            except Exception as e:
+                logger.error(f"Failed to start Celery task: {e}")
+                flash(f'Automated processing unavailable. Falling back to direct processing.', 'warning')
+                # Continue with direct processing below
+        
+        # Direct processing if Celery not available or failed
+        flash('Video added to processing queue and will be uploaded to Mirrored.to', 'success')
+        
+        # Process the queue item immediately using the video service
+        success = video_service.process_queue_item(queue_item)
+        
+        if success:
+            flash('Video processed and uploaded successfully!', 'success')
         else:
-            flash('Error adding video to processing queue', 'danger')
+            flash('Video was added to the queue but processing failed. Check queue status.', 'warning')
+            
+        return redirect(url_for('admin.videos'))
     
-    return render_template('admin/upload.html', form=form, mirrored_api_key=mirrored_api_key)
+    return render_template('admin/upload.html', form=form, mirrored_api_key=mirrored_api_key, celery_available=celery_available)
 
 @admin.route('/queue')
 @admin_required
 def queue():
-    """View and manage processing queue"""
+    """View and manage processing queue with Celery task information"""
     # Get all queue items, sorted by latest first
     queue_items = ProcessingQueue.query.order_by(ProcessingQueue.created_at.desc()).all()
-    return render_template('admin/queue.html', queue_items=queue_items)
+    
+    # Check if Celery is available
+    try:
+        from tasks import celery_app
+        celery_available = True
+        
+        # For each queue item with a task_id, try to get task status
+        for item in queue_items:
+            if hasattr(item, 'task_id') and item.task_id:
+                try:
+                    # Get task status from Celery
+                    task = celery_app.AsyncResult(item.task_id)
+                    item.celery_status = task.status
+                    
+                    # Add task info
+                    if task.info and isinstance(task.info, dict):
+                        item.task_info = task.info
+                    else:
+                        item.task_info = {"status": task.status}
+                        
+                except Exception as e:
+                    logger.error(f"Error getting task status: {e}")
+                    item.celery_status = "Unknown"
+                    item.task_info = {"error": str(e)}
+            else:
+                item.celery_status = "Not a Celery task"
+                item.task_info = {}
+    except ImportError:
+        celery_available = False
+        
+    return render_template('admin/queue.html', 
+                          queue_items=queue_items, 
+                          celery_available=celery_available)
 
 @admin.route('/queue/process')
 @admin_required
 def process_queue():
-    """Process pending queue items"""
-    count = video_service.process_pending_queue_items(limit=5)
-    flash(f'Processed {count} queue items', 'success')
+    """Process pending queue items with Celery if available"""
+    # Try to use Celery for processing
+    try:
+        from tasks import process_video
+        celery_available = True
+        
+        # Get pending queue items
+        pending_items = ProcessingQueue.query.filter_by(status='pending').limit(5).all()
+        processed_count = 0
+        
+        for item in pending_items:
+            if item.video_id:
+                # Start Celery task
+                try:
+                    task_result = process_video.delay(item.video_id)
+                    
+                    # Update queue item
+                    item.task_id = task_result.id
+                    item.status = 'processing'
+                    db.session.commit()
+                    processed_count += 1
+                except Exception as e:
+                    logger.error(f"Failed to start Celery task for queue item {item.id}: {e}")
+                    # Fall back to direct processing
+                    success = video_service.process_queue_item(item)
+                    if success:
+                        processed_count += 1
+        
+        flash(f'Started processing {processed_count} queue items with automated tasks', 'success')
+    except ImportError:
+        # Fall back to direct processing
+        count = video_service.process_pending_queue_items(limit=5)
+        flash(f'Processed {count} queue items directly (Celery not available)', 'success')
+    
     return redirect(url_for('admin.queue'))
 
 @admin.route('/queue/process/<int:queue_id>')
 @admin_required
 def process_queue_item(queue_id):
-    """Process a specific queue item"""
+    """Process a specific queue item with Celery if available"""
     queue_item = ProcessingQueue.query.get_or_404(queue_id)
+    
+    # Try to use Celery for processing
+    try:
+        from tasks import process_video
+        
+        # Only use Celery if the item has an associated video
+        if queue_item.video_id:
+            try:
+                # Start Celery task
+                task_result = process_video.delay(queue_item.video_id)
+                
+                # Update queue item
+                queue_item.task_id = task_result.id
+                queue_item.status = 'processing'
+                db.session.commit()
+                
+                flash(f'Started automated processing for queue item {queue_id}', 'success')
+                return redirect(url_for('admin.queue'))
+            except Exception as e:
+                logger.error(f"Failed to start Celery task: {e}")
+                flash(f'Failed to start automated processing: {str(e)}', 'warning')
+                # Fall back to direct processing
+    except ImportError:
+        # Celery not available, just log it
+        logger.warning("Celery tasks not available, falling back to direct processing")
+    
+    # Fallback to direct processing
     success = video_service.process_queue_item(queue_item)
     
     if success:
         flash('Queue item processed successfully', 'success')
     else:
-        flash(f'Failed to process queue item: {queue_item.error}', 'danger')
+        flash(f'Failed to process queue item: {queue_item.error if hasattr(queue_item, "error") else "Unknown error"}', 'danger')
     
     return redirect(url_for('admin.queue'))
 
 @admin.route('/queue/delete/<int:queue_id>')
 @admin_required
 def delete_queue_item(queue_id):
-    """Delete a queue item"""
+    """Delete a queue item and cancel Celery task if running"""
     queue_item = ProcessingQueue.query.get_or_404(queue_id)
+    
+    # Try to revoke Celery task if it exists
+    if hasattr(queue_item, 'task_id') and queue_item.task_id:
+        try:
+            from tasks import celery_app
+            celery_app.control.revoke(queue_item.task_id, terminate=True)
+            flash(f'Canceled task {queue_item.task_id}', 'info')
+        except Exception as e:
+            logger.error(f"Failed to revoke Celery task: {e}")
+    
+    # Delete queue item
     db.session.delete(queue_item)
     db.session.commit()
     
