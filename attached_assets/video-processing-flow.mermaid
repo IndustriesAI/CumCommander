@@ -1,0 +1,25 @@
+sequenceDiagram
+    participant User
+    participant API as API Backend
+    participant Worker as Celery Worker
+    participant Storage as S3 Storage
+    participant StreamTape
+    participant AI as OpenAI
+    participant Social as Social Media
+
+    User->>API: Upload Video
+    API->>Storage: Store Original Video
+    API->>Worker: Queue Processing Task
+    Worker->>StreamTape: Upload to StreamTape
+    StreamTape-->>Worker: Return Video URLs
+    Worker->>AI: Generate SEO Metadata & Tags
+    AI-->>Worker: Return Optimized Metadata
+    Worker->>API: Update Video Status & Metadata
+    API->>Worker: Queue Monetization Task
+    Worker->>Worker: Create Monetized Links
+    Worker->>API: Update with Monetized Links
+    API->>Worker: Queue Social Sharing Task
+    Worker->>Social: Share to Selected Platforms
+    Social-->>Worker: Return Share Status
+    Worker->>API: Update Sharing Status
+    API-->>User: Notify Video Processing Complete
