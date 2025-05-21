@@ -2,7 +2,7 @@ modules = ["python-3.11", "nodejs-20", "python3", "postgresql-16"]
 
 [nix]
 channel = "stable-24_05"
-packages = ["jq", "libxcrypt", "lsof", "openssl", "postgresql", "sqlite"]
+packages = ["jq", "libxcrypt", "lsof", "openssl", "postgresql", "sqlite", "redis"]
 
 [deployment]
 deploymentTarget = "autoscale"
@@ -54,3 +54,7 @@ externalPort = 3000
 [[ports]]
 localPort = 5001
 externalPort = 80
+
+[[ports]]
+localPort = 6379
+externalPort = 3001
