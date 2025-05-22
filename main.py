@@ -1,10 +1,10 @@
 """
-VibeStream - Main Application Entry Point
+Cum Commander - Main Application Entry Point
 This module serves as the entry point for the application when run with Gunicorn
 """
 import os
 import logging
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session, abort
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
@@ -15,10 +15,10 @@ from unidecode import unidecode
 
 # Initialize Flask app
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "vibestream_development_key")
+app.secret_key = os.environ.get("SECRET_KEY", "cumcommander_development_key")
 
 # Use SQLite database
-app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///vibestream.db"
+app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///cumcommander.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.config["UPLOAD_FOLDER"] = "uploads"
@@ -27,7 +27,7 @@ app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024  # 32MB max upload
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-logger.info("VibeStream application starting...")
+logger.info("Cum Commander application starting...")
 
 # Import database models
 from models import db, User, Video, Category, Tag, ProcessingQueue, Setting, video_tags
@@ -109,9 +109,13 @@ def index():
     # Get categories with videos
     categories = Category.query.filter_by(is_active=True).all()
     
-    return render_template('index.html', 
+    # Get trending videos based on view count
+    trending_videos = Video.query.filter_by(is_active=True).order_by(desc(Video.views)).limit(6).all()
+    
+    return render_template('showbox/index.html', 
                           featured_videos=featured_videos,
                           latest_videos=latest_videos,
+                          trending_videos=trending_videos,
                           categories=categories)
 
 @app.route('/videos')
@@ -139,17 +143,20 @@ def videos():
     # Paginate results
     videos = query.paginate(page=page, per_page=per_page, error_out=False)
     
-    return render_template('videos.html', 
+    return render_template('showbox/videos.html', 
                           videos=videos,
                           current_sort=sort)
 
 @app.route('/video/<int:video_id>')
 def video_detail(video_id):
     """Video detail page"""
-    video = Video.query.get_or_404(video_id)
+    video = db.session.get(Video, video_id)
+    if not video:
+        abort(404)
     
     # Increment view count
-    video.increment_views()
+    video.views = (video.views or 0) + 1
+    db.session.commit()
     
     # Get related videos from same category
     if video.category:
@@ -164,14 +171,33 @@ def video_detail(video_id):
             Video.is_active == True
         ).order_by(desc(Video.views)).limit(6).all()
     
-    return render_template('video_detail.html', 
+    return render_template('showbox/video_detail.html', 
                           video=video,
                           related_videos=related_videos)
+
+@app.route('/category/<int:category_id>')
+def category_detail(category_id):
+    """Category detail page"""
+    category = db.session.get(Category, category_id)
+    if not category:
+        abort(404)
+    
+    # Get videos in this category
+    videos = db.session.query(Video).filter(
+        Video.category_id == category.id,
+        Video.is_active == True
+    ).order_by(Video.created_at.desc()).all()
+    
+    return render_template('showbox/category_detail.html',
+                          category=category,
+                          videos=videos)
 
 @app.route('/category/<slug>')
 def category_videos(slug):
     """Videos by category"""
-    category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
+    category = Category.query.filter_by(slug=slug, is_active=True).first()
+    if not category:
+        abort(404)
     
     page = request.args.get('page', 1, type=int)
     per_page = 20
@@ -182,9 +208,9 @@ def category_videos(slug):
         is_active=True
     ).order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page, error_out=False)
     
-    return render_template('category.html', 
+    return render_template('showbox/category_detail.html', 
                           category=category,
-                          videos=videos)
+                          videos=videos.items)
 
 @app.route('/search')
 def search():
@@ -202,11 +228,13 @@ def search():
                 Video.description.ilike(f'%{q}%')
             )
         ).order_by(desc(Video.created_at)).paginate(page=page, per_page=per_page, error_out=False)
+        videos_result = videos.items
     else:
         videos = None
+        videos_result = []
     
-    return render_template('search.html', 
-                          videos=videos,
+    return render_template('showbox/search_results.html', 
+                          videos=videos_result,
                           query=q)
 
 # Admin routes

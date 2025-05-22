@@ -1,5 +1,5 @@
 """
-VibeStream - Celery Tasks
+Cum Commander - Celery Tasks
 This module defines Celery tasks for background processing of videos
 """
 import os
@@ -18,7 +18,7 @@ logger = get_task_logger(__name__)
 broker_url = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
 result_backend = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
 
-celery_app = Celery('vibestream',
+celery_app = Celery('cumcommander',
                 broker=broker_url,
                 backend=result_backend)
 

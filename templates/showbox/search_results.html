@@ -1,0 +1,40 @@
+{% extends 'showbox/base.html' %}
+
+{% block title %}Search: {{ query }} - VibeStream{% endblock %}
+
+{% block content %}
+<div class="container">
+    <section style="margin-top: 40px;">
+        <h1 class="section-title">Search Results: "{{ query }}"</h1>
+        
+        <div class="video-grid">
+            {% for video in videos %}
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
+                <div class="video-thumbnail">
+                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                    {% if video.duration %}
+                    <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
+                    {% endif %}
+                    {% if video.is_premium %}
+                    <div class="premium-badge">Premium</div>
+                    {% endif %}
+                    <div class="play-btn"></div>
+                </div>
+                <div class="video-info">
+                    <h3 class="video-title">{{ video.title }}</h3>
+                    <div class="video-meta">
+                        <span>{{ video.views if video.views else 0 }} views</span>
+                        <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
+                    </div>
+                </div>
+            </a>
+            {% else %}
+            <div style="grid-column: 1 / -1; text-align: center; padding: 50px 0;">
+                <p style="font-size: 1.2rem; color: var(--text-muted);">No videos found matching "{{ query }}".</p>
+                <a href="{{ url_for('index') }}" class="btn" style="margin-top: 20px;">Browse all videos</a>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

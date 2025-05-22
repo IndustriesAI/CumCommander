@@ -1,0 +1,94 @@
+{% extends 'showbox/base.html' %}
+
+{% block title %}Browse Videos - Cum Commander{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Filter and Sort Controls -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 20px;">
+        <h1 class="section-title" style="margin-bottom: 0;">Browse Videos</h1>
+        
+        <div class="sort-controls" style="display: flex; gap: 15px; align-items: center;">
+            <span style="color: var(--text-muted);">Sort by:</span>
+            <div style="display: flex; background-color: var(--bg-light); border-radius: 30px; overflow: hidden;">
+                <a href="{{ url_for('videos', sort='newest') }}" class="sort-btn {% if current_sort == 'newest' %}active{% endif %}" style="padding: 8px 15px; color: {% if current_sort == 'newest' %}white{% else %}var(--text-muted){% endif %}; text-decoration: none; background-color: {% if current_sort == 'newest' %}var(--primary){% else %}transparent{% endif %}; transition: background-color 0.3s, color 0.3s;">
+                    Newest
+                </a>
+                <a href="{{ url_for('videos', sort='popular') }}" class="sort-btn {% if current_sort == 'popular' %}active{% endif %}" style="padding: 8px 15px; color: {% if current_sort == 'popular' %}white{% else %}var(--text-muted){% endif %}; text-decoration: none; background-color: {% if current_sort == 'popular' %}var(--primary){% else %}transparent{% endif %}; transition: background-color 0.3s, color 0.3s;">
+                    Popular
+                </a>
+                <a href="{{ url_for('videos', sort='trending') }}" class="sort-btn {% if current_sort == 'trending' %}active{% endif %}" style="padding: 8px 15px; color: {% if current_sort == 'trending' %}white{% else %}var(--text-muted){% endif %}; text-decoration: none; background-color: {% if current_sort == 'trending' %}var(--primary){% else %}transparent{% endif %}; transition: background-color 0.3s, color 0.3s;">
+                    Trending
+                </a>
+                <a href="{{ url_for('videos', sort='featured') }}" class="sort-btn {% if current_sort == 'featured' %}active{% endif %}" style="padding: 8px 15px; color: {% if current_sort == 'featured' %}white{% else %}var(--text-muted){% endif %}; text-decoration: none; background-color: {% if current_sort == 'featured' %}var(--primary){% else %}transparent{% endif %}; transition: background-color 0.3s, color 0.3s;">
+                    Featured
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Videos Grid -->
+    <div class="video-grid">
+        {% for video in videos %}
+        <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
+            <div class="video-thumbnail">
+                <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                {% if video.duration %}
+                <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
+                {% endif %}
+                {% if video.is_premium %}
+                <div class="premium-badge">Premium</div>
+                {% endif %}
+                <div class="play-btn"></div>
+            </div>
+            <div class="video-info">
+                <h3 class="video-title">{{ video.title }}</h3>
+                <div class="video-meta">
+                    <span>{{ video.views if video.views else 0 }} views</span>
+                    <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
+                </div>
+            </div>
+        </a>
+        {% else %}
+        <div style="grid-column: 1 / -1; text-align: center; padding: 50px 0;">
+            <p style="font-size: 1.2rem; color: var(--text-muted);">No videos found with the selected criteria. Try a different filter or check back later!</p>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <!-- Pagination -->
+    {% if videos.pages > 1 %}
+    <div class="pagination" style="display: flex; justify-content: center; margin: 40px 0;">
+        <div style="display: flex; gap: 10px;">
+            {% if videos.has_prev %}
+            <a href="{{ url_for('videos', sort=current_sort, page=videos.prev_num) }}" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background-color: var(--bg-light); color: var(--text-secondary); text-decoration: none; transition: background-color 0.3s;">
+                <i class="fas fa-chevron-left"></i>
+            </a>
+            {% endif %}
+            
+            {% for page_num in videos.iter_pages(left_edge=2, right_edge=2, left_current=2, right_current=2) %}
+                {% if page_num %}
+                    {% if page_num == videos.page %}
+                    <a href="#" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background-color: var(--primary); color: white; text-decoration: none; font-weight: 500;">
+                        {{ page_num }}
+                    </a>
+                    {% else %}
+                    <a href="{{ url_for('videos', sort=current_sort, page=page_num) }}" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background-color: var(--bg-light); color: var(--text-secondary); text-decoration: none; transition: background-color 0.3s;">
+                        {{ page_num }}
+                    </a>
+                    {% endif %}
+                {% else %}
+                <span style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; color: var(--text-muted);">...</span>
+                {% endif %}
+            {% endfor %}
+            
+            {% if videos.has_next %}
+            <a href="{{ url_for('videos', sort=current_sort, page=videos.next_num) }}" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background-color: var(--bg-light); color: var(--text-secondary); text-decoration: none; transition: background-color 0.3s;">
+                <i class="fas fa-chevron-right"></i>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
