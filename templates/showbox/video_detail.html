@@ -1,0 +1,199 @@
+{% extends 'showbox/base.html' %}
+
+{% block title %}{{ video.title }} - VibeStream{% endblock %}
+
+{% block head_extra %}
+<style>
+    .video-source-tabs {
+        display: flex;
+        background-color: var(--card-color);
+        border-radius: 4px 4px 0 0;
+        overflow: hidden;
+        margin-bottom: 0;
+    }
+    
+    .video-source-tab {
+        padding: 10px 20px;
+        cursor: pointer;
+        background-color: var(--card-color);
+        color: var(--text-muted);
+        border: none;
+        outline: none;
+        transition: background-color 0.3s, color 0.3s;
+    }
+    
+    .video-source-tab.active {
+        background-color: var(--primary-color);
+        color: white;
+    }
+    
+    .video-source-tab:hover:not(.active) {
+        background-color: var(--hover-color);
+    }
+    
+    .video-source-content {
+        display: none;
+    }
+    
+    .video-source-content.active {
+        display: block;
+    }
+    
+    .video-player iframe {
+        width: 100%;
+        height: 100%;
+        border: none;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="video-player-container">
+        <!-- Video source tabs -->
+        <div class="video-source-tabs">
+            {% if video.streamtape_url %}
+            <button class="video-source-tab active" data-target="streamtape-player">StreamTape</button>
+            {% endif %}
+            {% if video.mirrored_url %}
+            <button class="video-source-tab {% if not video.streamtape_url %}active{% endif %}" data-target="mirrored-player">Mirrored.to</button>
+            {% endif %}
+            {% if video.doodstream_url %}
+            <button class="video-source-tab {% if not video.streamtape_url and not video.mirrored_url %}active{% endif %}" data-target="doodstream-player">DoodStream</button>
+            {% endif %}
+        </div>
+        
+        <!-- Video players -->
+        <div class="video-player">
+            {% if video.streamtape_url %}
+            <div id="streamtape-player" class="video-source-content active">
+                <iframe src="https://streamtape.com/e/{{ video.streamtape_id }}/" allowfullscreen></iframe>
+            </div>
+            {% endif %}
+            
+            {% if video.mirrored_url %}
+            <div id="mirrored-player" class="video-source-content {% if not video.streamtape_url %}active{% endif %}">
+                {% if video.mirrored_embed %}
+                {{ video.mirrored_embed|safe }}
+                {% else %}
+                <iframe src="https://www.mirrored.to/e/{{ video.mirrored_id }}/" allowfullscreen></iframe>
+                {% endif %}
+            </div>
+            {% endif %}
+            
+            {% if video.doodstream_url %}
+            <div id="doodstream-player" class="video-source-content {% if not video.streamtape_url and not video.mirrored_url %}active{% endif %}">
+                <iframe src="https://dood.to/e/{{ video.doodstream_id }}" allowfullscreen></iframe>
+            </div>
+            {% endif %}
+            
+            {% if not video.streamtape_url and not video.mirrored_url and not video.doodstream_url %}
+            <div class="video-source-content active">
+                <div style="display: flex; justify-content: center; align-items: center; height: 100%; background-color: var(--secondary-color);">
+                    <p>Video is being processed. Please check back later.</p>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <div class="video-details">
+        <div class="video-details-main">
+            <h1 class="video-title-large">{{ video.title }}</h1>
+            
+            <div class="video-stats">
+                <span><i class="far fa-eye"></i> {{ video.views }} views</span>
+                <span><i class="far fa-thumbs-up"></i> {{ video.likes if video.likes else 0 }} likes</span>
+                <span><i class="far fa-calendar"></i> {{ video.created_at.strftime('%d %b %Y') }}</span>
+                {% if video.category %}
+                <span><i class="far fa-folder"></i> {{ video.category.name }}</span>
+                {% endif %}
+            </div>
+            
+            <div class="video-description">
+                {{ video.seo_description if video.seo_description else video.description }}
+            </div>
+            
+            {% if video.tags_json %}
+            <div class="video-tags">
+                {% for tag in video.tags_json|from_json %}
+                <a href="{{ url_for('search', q=tag) }}" class="tag">{{ tag }}</a>
+                {% endfor %}
+            </div>
+            {% endif %}
+            
+            {% if video.is_processing %}
+            <div style="background-color: var(--card-color); padding: 15px; border-radius: 4px; margin-top: 20px;">
+                <h3><i class="fas fa-cog fa-spin"></i> Video Processing Status</h3>
+                <div>
+                    <p>This video is currently being processed...</p>
+                    <div style="display: flex; margin-top: 15px;">
+                        <div style="flex: 1; text-align: center;">
+                            <i class="fas {% if video.is_uploaded %}fa-check-circle{% else %}fa-spinner fa-spin{% endif %}" style="font-size: 24px; color: {% if video.is_uploaded %}#28a745{% else %}#ffc107{% endif %};"></i>
+                            <p>Upload</p>
+                        </div>
+                        <div style="flex: 1; text-align: center;">
+                            <i class="fas {% if video.is_seo_optimized %}fa-check-circle{% else %}fa-spinner fa-spin{% endif %}" style="font-size: 24px; color: {% if video.is_seo_optimized %}#28a745{% else %}#ffc107{% endif %};"></i>
+                            <p>SEO Optimization</p>
+                        </div>
+                        <div style="flex: 1; text-align: center;">
+                            <i class="fas {% if video.is_monetized %}fa-check-circle{% else %}fa-spinner fa-spin{% endif %}" style="font-size: 24px; color: {% if video.is_monetized %}#28a745{% else %}#ffc107{% endif %};"></i>
+                            <p>Monetization</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        
+        <div class="video-details-side">
+            <h3 class="related-videos-title">Related Videos</h3>
+            <div class="related-videos">
+                {% for related in related_videos %}
+                <a href="{{ url_for('video_detail', video_id=related.id) }}" class="related-video">
+                    <div class="related-video-thumbnail">
+                        <img src="{{ related.thumbnail_url }}" alt="{{ related.title }}">
+                    </div>
+                    <div class="related-video-info">
+                        <h4 class="related-video-title">{{ related.title }}</h4>
+                        <div class="related-video-meta">
+                            <span>{{ related.views }} views</span>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Tab switching functionality
+        const tabs = document.querySelectorAll('.video-source-tab');
+        const contents = document.querySelectorAll('.video-source-content');
+        
+        tabs.forEach(tab => {
+            tab.addEventListener('click', function() {
+                // Remove active class from all tabs and contents
+                tabs.forEach(t => t.classList.remove('active'));
+                contents.forEach(c => c.classList.remove('active'));
+                
+                // Add active class to current tab
+                this.classList.add('active');
+                
+                // Show corresponding content
+                const target = this.getAttribute('data-target');
+                document.getElementById(target).classList.add('active');
+            });
+        });
+        
+        // Increment view count
+        fetch('{{ url_for("increment_view", video_id=video.id) }}', {
+            method: 'POST'
+        });
+    });
+</script>
+{% endblock %}

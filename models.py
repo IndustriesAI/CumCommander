@@ -69,6 +69,19 @@ class Video(db.Model):
     # SEO fields
     seo_title = db.Column(db.String(200))
     seo_description = db.Column(db.Text)
+    tags_json = db.Column(db.Text)  # JSON string of tags
+    
+    # Processing status flags
+    is_processing = db.Column(db.Boolean, default=False)
+    is_uploaded = db.Column(db.Boolean, default=False)
+    is_seo_optimized = db.Column(db.Boolean, default=False)
+    is_monetized = db.Column(db.Boolean, default=False)
+    
+    # Processing metadata
+    processed_at = db.Column(db.DateTime)
+    monetized_at = db.Column(db.DateTime)
+    upload_results = db.Column(db.Text)  # JSON string of upload results
+    monetized_links = db.Column(db.Text)  # JSON string of monetized links
     
     # Related database objects
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'))

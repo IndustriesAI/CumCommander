@@ -1,0 +1,118 @@
+{% extends 'showbox/base.html' %}
+
+{% block title %}VibeStream - Watch Unlimited Videos{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div class="container">
+        <div class="hero-content">
+            <h1>Stream Unlimited Videos</h1>
+            <p>Discover and watch thousands of high-quality videos on our platform.</p>
+            <a href="#featured-videos" class="btn">Explore Now</a>
+        </div>
+    </div>
+</section>
+
+<div class="container">
+    <section id="featured-videos">
+        <h2 class="section-title">Featured Videos</h2>
+        <div class="video-grid">
+            {% for video in featured_videos %}
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
+                <div class="video-thumbnail">
+                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                    {% if video.duration %}
+                    <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
+                    {% endif %}
+                    {% if video.is_premium %}
+                    <div class="premium-badge">Premium</div>
+                    {% endif %}
+                    <div class="play-btn"></div>
+                </div>
+                <div class="video-info">
+                    <h3 class="video-title">{{ video.title }}</h3>
+                    <div class="video-meta">
+                        <span>{{ video.views }} views</span>
+                        <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section>
+        <h2 class="section-title">Recently Added</h2>
+        <div class="video-grid">
+            {% for video in recent_videos %}
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
+                <div class="video-thumbnail">
+                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                    {% if video.duration %}
+                    <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
+                    {% endif %}
+                    {% if video.is_premium %}
+                    <div class="premium-badge">Premium</div>
+                    {% endif %}
+                    <div class="play-btn"></div>
+                </div>
+                <div class="video-info">
+                    <h3 class="video-title">{{ video.title }}</h3>
+                    <div class="video-meta">
+                        <span>{{ video.views }} views</span>
+                        <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section>
+        <h2 class="section-title">Trending Now</h2>
+        <div class="video-grid">
+            {% for video in trending_videos %}
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
+                <div class="video-thumbnail">
+                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                    {% if video.duration %}
+                    <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
+                    {% endif %}
+                    {% if video.is_premium %}
+                    <div class="premium-badge">Premium</div>
+                    {% endif %}
+                    <div class="play-btn"></div>
+                </div>
+                <div class="video-info">
+                    <h3 class="video-title">{{ video.title }}</h3>
+                    <div class="video-meta">
+                        <span>{{ video.views }} views</span>
+                        <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section>
+        <h2 class="section-title">Categories</h2>
+        <div class="video-grid">
+            {% for category in categories %}
+            <a href="{{ url_for('category_detail', category_id=category.id) }}" class="video-card">
+                <div class="video-thumbnail">
+                    <img src="{{ category.thumbnail_url or url_for('static', filename='img/category-placeholder.jpg') }}" alt="{{ category.name }}">
+                    <div class="play-btn"></div>
+                </div>
+                <div class="video-info">
+                    <h3 class="video-title">{{ category.name }}</h3>
+                    <div class="video-meta">
+                        <span>{{ category.videos|length }} videos</span>
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}
