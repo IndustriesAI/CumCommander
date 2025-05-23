@@ -1,0 +1,119 @@
+{% extends 'showbox/base.html' %}
+
+{% block title %}Welcome to Cum Commander Premium!{% endblock %}
+
+{% block content %}
+<div class="container">
+    <section style="text-align: center; padding: 80px 0;">
+        <!-- Success Icon -->
+        <div style="width: 120px; height: 120px; background: linear-gradient(135deg, var(--primary), #ff6b6b); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 30px; font-size: 3rem;">
+            <i class="fas fa-check" style="color: white;"></i>
+        </div>
+        
+        <h1 style="font-size: 2.5rem; margin-bottom: 20px; color: var(--text-primary);">Welcome to Premium!</h1>
+        <p style="font-size: 1.2rem; color: var(--text-secondary); margin-bottom: 40px; max-width: 600px; margin-left: auto; margin-right: auto;">
+            🎉 Congratulations! Your premium subscription is now active. You now have unlimited access to exclusive content and premium features.
+        </p>
+        
+        <!-- Plan Details -->
+        {% if plan %}
+        <div style="background-color: var(--bg-light); padding: 30px; border-radius: 12px; max-width: 500px; margin: 0 auto 40px; text-align: left;">
+            <h3 style="margin-bottom: 20px; color: var(--primary); text-align: center;">Your Plan Details</h3>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
+                <span style="color: var(--text-muted);">Plan:</span>
+                <span style="color: var(--text-primary); font-weight: 600;">{{ plan.name }}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
+                <span style="color: var(--text-muted);">Price:</span>
+                <span style="color: var(--primary); font-weight: 600;">${{ "%.2f"|format(plan.price / 100) }} / {{ plan.interval }}</span>
+            </div>
+            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-color);">
+                <p style="color: var(--text-secondary); font-size: 0.9rem; margin: 0;">{{ plan.description }}</p>
+            </div>
+        </div>
+        {% endif %}
+        
+        <!-- What's Next -->
+        <div style="margin-bottom: 40px;">
+            <h3 style="margin-bottom: 30px; color: var(--text-primary);">What's Next?</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 30px; max-width: 800px; margin: 0 auto;">
+                <div style="background-color: var(--bg-light); padding: 25px; border-radius: 8px; text-align: center;">
+                    <i class="fas fa-play-circle" style="font-size: 2rem; color: var(--primary); margin-bottom: 15px;"></i>
+                    <h4 style="margin-bottom: 10px;">Start Watching</h4>
+                    <p style="color: var(--text-muted); font-size: 0.9rem;">Browse our exclusive premium content library</p>
+                </div>
+                
+                <div style="background-color: var(--bg-light); padding: 25px; border-radius: 8px; text-align: center;">
+                    <i class="fas fa-download" style="font-size: 2rem; color: var(--primary); margin-bottom: 15px;"></i>
+                    <h4 style="margin-bottom: 10px;">Download Videos</h4>
+                    <p style="color: var(--text-muted); font-size: 0.9rem;">Save videos for offline viewing</p>
+                </div>
+                
+                <div style="background-color: var(--bg-light); padding: 25px; border-radius: 8px; text-align: center;">
+                    <i class="fas fa-cog" style="font-size: 2rem; color: var(--primary); margin-bottom: 15px;"></i>
+                    <h4 style="margin-bottom: 10px;">Manage Account</h4>
+                    <p style="color: var(--text-muted); font-size: 0.9rem;">Update your subscription settings</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Action Buttons -->
+        <div style="display: flex; gap: 20px; justify-content: center; flex-wrap: wrap;">
+            <a href="{{ url_for('videos', sort='featured') }}" class="btn" style="padding: 15px 30px; font-size: 1.1rem;">
+                <i class="fas fa-play"></i> Browse Premium Videos
+            </a>
+            <a href="{{ url_for('monetization.manage_subscription') }}" class="btn" style="padding: 15px 30px; font-size: 1.1rem; background-color: var(--secondary);">
+                <i class="fas fa-cog"></i> Manage Subscription
+            </a>
+        </div>
+        
+        <!-- Support Info -->
+        <div style="margin-top: 60px; padding: 30px; background-color: var(--bg-light); border-radius: 12px; max-width: 600px; margin-left: auto; margin-right: auto;">
+            <h4 style="margin-bottom: 15px; color: var(--text-primary);">Need Help?</h4>
+            <p style="color: var(--text-secondary); margin-bottom: 20px;">
+                Our premium support team is here to help you get the most out of your subscription.
+            </p>
+            <div style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap;">
+                <a href="#" style="color: var(--primary); text-decoration: none; font-size: 0.9rem;">
+                    <i class="fas fa-envelope"></i> Email Support
+                </a>
+                <a href="#" style="color: var(--primary); text-decoration: none; font-size: 0.9rem;">
+                    <i class="fas fa-comments"></i> Live Chat
+                </a>
+                <a href="#" style="color: var(--primary); text-decoration: none; font-size: 0.9rem;">
+                    <i class="fas fa-question-circle"></i> FAQ
+                </a>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    // Add confetti effect for celebration
+    setTimeout(function() {
+        // Simple confetti animation
+        for (let i = 0; i < 50; i++) {
+            createConfetti();
+        }
+    }, 500);
+    
+    function createConfetti() {
+        const confetti = $('<div style="position: fixed; width: 8px; height: 8px; background-color: ' + 
+                          ['#ff4d4d', '#ffd700', '#4CAF50', '#2196F3', '#ff9800'][Math.floor(Math.random() * 5)] + 
+                          '; top: -10px; left: ' + Math.random() * 100 + '%; z-index: 9999; pointer-events: none;"></div>');
+        
+        $('body').append(confetti);
+        
+        confetti.animate({
+            top: $(window).height() + 10,
+            left: '+=' + (Math.random() * 200 - 100)
+        }, Math.random() * 3000 + 2000, function() {
+            confetti.remove();
+        });
+    }
+});
+</script>
+{% endblock %}

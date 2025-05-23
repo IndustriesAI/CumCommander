@@ -1,507 +1,375 @@
 """
-VibeStream - Monetization Core Functionality
-This module handles the core functionality for monetization features.
+Cum Commander - Stripe Monetization System
+This module handles premium subscriptions, pay-per-view videos, and payment processing
 """
 import os
-import json
-import logging
-import requests
-from urllib.parse import urlencode
+import stripe
 from datetime import datetime, timedelta
+from flask import Blueprint, request, redirect, url_for, flash, render_template, jsonify, session
+from flask_login import login_required, current_user
+import logging
 
-# Configure logging
+# Initialize Stripe
+stripe.api_key = os.environ.get('STRIPE_SECRET_KEY')
+
+# Get domain for redirects
+DOMAIN = os.environ.get('REPLIT_DEV_DOMAIN') if os.environ.get('REPLIT_DEPLOYMENT') else os.environ.get('REPLIT_DOMAINS', 'localhost:5000').split(',')[0]
+if not DOMAIN.startswith('http'):
+    DOMAIN = f'https://{DOMAIN}'
+
 logger = logging.getLogger(__name__)
 
-# Default affiliate networks and platforms
-DEFAULT_PLATFORMS = [
-    {
-        "name": "AdSense",
-        "platform_id": "adsense",
-        "description": "Google AdSense for video monetization",
-        "website": "https://www.google.com/adsense/",
-        "api_key_name": "ADSENSE_API_KEY"
+# Create Blueprint
+monetization_bp = Blueprint('monetization', __name__, url_prefix='/premium')
+
+# Subscription Plans
+SUBSCRIPTION_PLANS = {
+    'premium_monthly': {
+        'name': 'Premium Monthly',
+        'price': 1999,  # $19.99 in cents
+        'currency': 'usd',
+        'interval': 'month',
+        'description': 'Unlimited access to premium videos, HD streaming, and exclusive content'
     },
-    {
-        "name": "Amazon Associates",
-        "platform_id": "amazon",
-        "description": "Amazon's affiliate program",
-        "website": "https://affiliate-program.amazon.com/",
-        "api_key_name": "AMAZON_ASSOCIATES_KEY"
+    'premium_yearly': {
+        'name': 'Premium Yearly',
+        'price': 19999,  # $199.99 in cents (save $40)
+        'currency': 'usd',
+        'interval': 'year',
+        'description': 'Annual premium subscription - save $40! Unlimited access to all premium content'
     },
-    {
-        "name": "AdMob",
-        "platform_id": "admob",
-        "description": "Google AdMob for mobile ad monetization",
-        "website": "https://admob.google.com/",
-        "api_key_name": "ADMOB_API_KEY"
-    },
-    {
-        "name": "Streamtape",
-        "platform_id": "streamtape",
-        "description": "Streamtape video hosting with monetization",
-        "website": "https://streamtape.com/",
-        "api_key_name": "STREAMTAPE_KEY"
+    'vip_monthly': {
+        'name': 'VIP Monthly',
+        'price': 4999,  # $49.99 in cents
+        'currency': 'usd',
+        'interval': 'month',
+        'description': 'VIP access with 4K videos, early releases, and exclusive live streams'
     }
-]
+}
 
-# Default monetization settings
-DEFAULT_SETTINGS = [
-    {
-        "key": "default_platform",
-        "value": "amazon",
-        "description": "Default monetization platform",
-        "is_public": True
-    },
-    {
-        "key": "enable_geo_targeting",
-        "value": "true",
-        "description": "Enable geographic targeting for monetization",
-        "is_public": True
-    },
-    {
-        "key": "min_video_duration",
-        "value": "60",
-        "description": "Minimum video duration in seconds for monetization",
-        "is_public": True
-    },
-    {
-        "key": "affiliate_disclosure",
-        "value": "This page contains affiliate links. We may earn a commission if you make a purchase.",
-        "description": "Affiliate disclosure text",
-        "is_public": True
-    }
-]
+# Pay-per-view video prices
+PPV_PRICES = {
+    'standard': 299,    # $2.99
+    'premium': 499,     # $4.99
+    'exclusive': 999,   # $9.99
+}
 
-def init_default_platforms(db_session, platform_model):
-    """
-    Initialize default monetization platforms in the database.
-    
-    Args:
-        db_session: Database session
-        platform_model: MonetizationPlatform model class
-    """
-    try:
-        # Check if platforms already exist
-        existing_count = db_session.query(platform_model).count()
-        if existing_count > 0:
-            logger.info(f"Skipping default platforms init - {existing_count} platforms already exist")
-            return
-            
-        # Create default platforms
-        for platform_data in DEFAULT_PLATFORMS:
-            platform = platform_model(
-                name=platform_data["name"],
-                platform_id=platform_data["platform_id"],
-                description=platform_data["description"],
-                website=platform_data["website"],
-                api_key_name=platform_data["api_key_name"],
-                is_active=True
-            )
-            db_session.add(platform)
-            
-        db_session.commit()
-        logger.info(f"Initialized {len(DEFAULT_PLATFORMS)} default monetization platforms")
-        
-    except Exception as e:
-        db_session.rollback()
-        logger.error(f"Error initializing default platforms: {e}")
+@monetization_bp.route('/')
+def premium_home():
+    """Premium subscription landing page"""
+    return render_template('premium/index.html', 
+                          plans=SUBSCRIPTION_PLANS,
+                          current_user=current_user)
 
-def init_default_settings(db_session, setting_model):
-    """
-    Initialize default monetization settings in the database.
+@monetization_bp.route('/subscribe/<plan_id>')
+@login_required
+def subscribe(plan_id):
+    """Create Stripe checkout session for subscription"""
+    if plan_id not in SUBSCRIPTION_PLANS:
+        flash('Invalid subscription plan', 'error')
+        return redirect(url_for('monetization.premium_home'))
     
-    Args:
-        db_session: Database session
-        setting_model: MonetizationSetting model class
-    """
-    try:
-        # Check if settings already exist
-        existing_count = db_session.query(setting_model).count()
-        if existing_count > 0:
-            logger.info(f"Skipping default settings init - {existing_count} settings already exist")
-            return
-            
-        # Create default settings
-        for setting_data in DEFAULT_SETTINGS:
-            setting = setting_model(
-                key=setting_data["key"],
-                value=setting_data["value"],
-                description=setting_data["description"],
-                is_public=setting_data["is_public"]
-            )
-            db_session.add(setting)
-            
-        db_session.commit()
-        logger.info(f"Initialized {len(DEFAULT_SETTINGS)} default monetization settings")
-        
-    except Exception as e:
-        db_session.rollback()
-        logger.error(f"Error initializing default settings: {e}")
-
-def get_setting(db_session, setting_model, key, default=None):
-    """
-    Get a monetization setting value.
-    
-    Args:
-        db_session: Database session
-        setting_model: MonetizationSetting model class
-        key: Setting key
-        default: Default value if setting not found
-        
-    Returns:
-        The setting value or default
-    """
-    try:
-        setting = db_session.query(setting_model).filter_by(key=key).first()
-        if setting:
-            return setting.value
-        return default
-    except Exception as e:
-        logger.error(f"Error getting setting {key}: {e}")
-        return default
-
-def create_amazon_affiliate_link(asin, tag, campaign=None):
-    """
-    Create an Amazon affiliate link.
-    
-    Args:
-        asin: Amazon Standard Identification Number
-        tag: Affiliate tag
-        campaign: Optional campaign name
-        
-    Returns:
-        The affiliate link URL
-    """
-    base_url = "https://www.amazon.com/dp/"
-    
-    params = {
-        "tag": tag,
-    }
-    
-    if campaign:
-        params["camp"] = campaign
-        
-    query_string = urlencode(params)
-    return f"{base_url}{asin}?{query_string}"
-
-def create_streamtape_monetized_link(video_id, api_key=None, api_login=None):
-    """
-    Create a Streamtape monetized link.
-    
-    Args:
-        video_id: Streamtape video ID
-        api_key: Streamtape API key (optional, falls back to env var)
-        api_login: Streamtape API login (optional, falls back to env var)
-        
-    Returns:
-        dict: Response with monetized link info or error
-    """
-    # Get API credentials
-    api_key = api_key or os.environ.get("STREAMTAPE_KEY")
-    api_login = api_login or os.environ.get("STREAMTAPE_LOGIN")
-    
-    if not api_key or not api_login:
-        return {"error": "API credentials not available"}
+    plan = SUBSCRIPTION_PLANS[plan_id]
     
     try:
-        # Call Streamtape API
-        url = "https://api.streamtape.com/file/dlticket"
-        params = {
-            "file": video_id,
-            "login": api_login,
-            "key": api_key
-        }
-        
-        response = requests.get(url, params=params)
-        if not response.ok:
-            return {"error": f"API request failed: {response.status_code}"}
-            
-        data = response.json()
-        if data.get("status") != 200:
-            return {"error": f"API error: {data.get('msg', 'Unknown error')}"}
-            
-        # Get the ticket and wait time
-        ticket = data.get("result", {}).get("ticket")
-        wait = data.get("result", {}).get("wait_time", 0)
-        
-        if not ticket:
-            return {"error": "No download ticket received"}
-            
-        # Wait if necessary (in production, this should be done asynchronously)
-        if wait > 0:
-            logger.info(f"Waiting {wait} seconds for ticket to be valid")
-            # In real implementation, this would be handled by a task queue
-            
-        # Get the actual download link
-        url = "https://api.streamtape.com/file/dl"
-        params = {
-            "file": video_id,
-            "ticket": ticket,
-            "login": api_login,
-            "key": api_key
-        }
-        
-        response = requests.get(url, params=params)
-        if not response.ok:
-            return {"error": f"Download link request failed: {response.status_code}"}
-            
-        data = response.json()
-        if data.get("status") != 200:
-            return {"error": f"Download link error: {data.get('msg', 'Unknown error')}"}
-            
-        # Return the monetized link
-        return {
-            "success": True,
-            "link": data.get("result", {}).get("url"),
-            "video_id": video_id
-        }
-        
-    except Exception as e:
-        logger.error(f"Error creating Streamtape monetized link: {e}")
-        return {"error": str(e)}
-
-def generate_revenue_report(db_session, platform_id=None, start_date=None, end_date=None):
-    """
-    Generate a revenue report for a platform and date range.
-    
-    Args:
-        db_session: Database session
-        platform_id: Optional platform ID to filter by
-        start_date: Optional start date
-        end_date: Optional end date
-        
-    Returns:
-        dict: Revenue report data
-    """
-    try:
-        # Import models here to avoid circular imports
-        from models.monetization_tracking import LinkClick, Conversion, MonetizationLink
-        
-        # Set default date range if not provided
-        if not end_date:
-            end_date = datetime.utcnow()
-        if not start_date:
-            start_date = end_date - timedelta(days=30)
-            
-        # Build query for clicks
-        clicks_query = db_session.query(LinkClick)
-        clicks_query = clicks_query.join(MonetizationLink)
-        clicks_query = clicks_query.filter(LinkClick.timestamp.between(start_date, end_date))
-        
-        if platform_id:
-            clicks_query = clicks_query.filter(MonetizationLink.platform_id == platform_id)
-            
-        # Build query for conversions
-        conversions_query = db_session.query(Conversion)
-        conversions_query = conversions_query.join(MonetizationLink)
-        conversions_query = conversions_query.filter(Conversion.timestamp.between(start_date, end_date))
-        
-        if platform_id:
-            conversions_query = conversions_query.filter(MonetizationLink.platform_id == platform_id)
-            
-        # Get totals
-        total_clicks = clicks_query.count()
-        total_conversions = conversions_query.count()
-        
-        # Get revenue
-        revenue_result = conversions_query.with_entities(
-            Conversion.currency, 
-            db_session.func.sum(Conversion.amount).label('total_amount'),
-            db_session.func.sum(Conversion.commission).label('total_commission')
-        ).group_by(Conversion.currency).all()
-        
-        # Format revenue by currency
-        revenue_by_currency = {}
-        for currency, amount, commission in revenue_result:
-            revenue_by_currency[currency] = {
-                'amount': float(amount) if amount else 0,
-                'commission': float(commission) if commission else 0
+        # Create Stripe checkout session
+        checkout_session = stripe.checkout.Session.create(
+            payment_method_types=['card'],
+            line_items=[{
+                'price_data': {
+                    'currency': plan['currency'],
+                    'product_data': {
+                        'name': plan['name'],
+                        'description': plan['description'],
+                        'images': [f'{DOMAIN}/static/img/premium-logo.png'],
+                    },
+                    'unit_amount': plan['price'],
+                    'recurring': {
+                        'interval': plan['interval'],
+                    },
+                },
+                'quantity': 1,
+            }],
+            mode='subscription',
+            success_url=f'{DOMAIN}/premium/success?session_id={{CHECKOUT_SESSION_ID}}',
+            cancel_url=f'{DOMAIN}/premium/cancel',
+            customer_email=current_user.email if hasattr(current_user, 'email') else None,
+            metadata={
+                'user_id': current_user.id,
+                'plan_id': plan_id,
+                'subscription_type': 'premium'
             }
-            
-        # Calculate metrics
-        cvr = (total_conversions / total_clicks * 100) if total_clicks > 0 else 0
-        
-        # Get commission in default currency (USD)
-        total_commission = sum(
-            data['commission'] 
-            for currency, data in revenue_by_currency.items() 
-            if currency == 'USD'
         )
         
-        # Calculate EPC (Earnings Per Click)
-        epc = total_commission / total_clicks if total_clicks > 0 else 0
-        
-        return {
-            'start_date': start_date.isoformat(),
-            'end_date': end_date.isoformat(),
-            'platform_id': platform_id,
-            'total_clicks': total_clicks,
-            'total_conversions': total_conversions,
-            'conversion_rate': cvr,
-            'earnings_per_click': epc,
-            'revenue': revenue_by_currency
-        }
+        logger.info(f"Created subscription checkout session for user {current_user.id}: {checkout_session.id}")
+        return redirect(checkout_session.url, code=303)
         
     except Exception as e:
-        logger.error(f"Error generating revenue report: {e}")
-        return {"error": str(e)}
+        logger.error(f"Error creating subscription checkout: {e}")
+        flash(f'Payment processing error: {str(e)}', 'error')
+        return redirect(url_for('monetization.premium_home'))
 
-def process_conversions_webhook(data, db_session):
-    """
-    Process webhooks from affiliate platforms for conversions.
+@monetization_bp.route('/pay-per-view/<int:video_id>')
+@login_required
+def pay_per_view(video_id):
+    """Create Stripe checkout session for pay-per-view video"""
+    from models import Video
     
-    Args:
-        data: Webhook payload data
-        db_session: Database session
-        
-    Returns:
-        dict: Result of processing
-    """
+    video = Video.query.get_or_404(video_id)
+    
+    # Determine price based on video type
+    if video.is_exclusive:
+        price_key = 'exclusive'
+    elif video.is_premium:
+        price_key = 'premium'
+    else:
+        price_key = 'standard'
+    
+    price = PPV_PRICES[price_key]
+    
     try:
-        # Import models here to avoid circular imports
-        from models.monetization_tracking import MonetizationLink, Conversion
+        # Create Stripe checkout session
+        checkout_session = stripe.checkout.Session.create(
+            payment_method_types=['card'],
+            line_items=[{
+                'price_data': {
+                    'currency': 'usd',
+                    'product_data': {
+                        'name': f'Video: {video.title}',
+                        'description': video.description or 'Premium video access',
+                        'images': [video.thumbnail_url] if video.thumbnail_url else [],
+                    },
+                    'unit_amount': price,
+                },
+                'quantity': 1,
+            }],
+            mode='payment',
+            success_url=f'{DOMAIN}/premium/ppv-success?session_id={{CHECKOUT_SESSION_ID}}&video_id={video_id}',
+            cancel_url=f'{DOMAIN}/video/{video_id}',
+            customer_email=current_user.email if hasattr(current_user, 'email') else None,
+            metadata={
+                'user_id': current_user.id,
+                'video_id': video_id,
+                'payment_type': 'pay_per_view'
+            }
+        )
         
-        platform = data.get('platform')
-        if not platform:
-            return {"error": "Missing platform information"}
+        logger.info(f"Created PPV checkout session for user {current_user.id}, video {video_id}: {checkout_session.id}")
+        return redirect(checkout_session.url, code=303)
+        
+    except Exception as e:
+        logger.error(f"Error creating PPV checkout: {e}")
+        flash(f'Payment processing error: {str(e)}', 'error')
+        return redirect(url_for('video_detail', video_id=video_id))
+
+@monetization_bp.route('/success')
+@login_required
+def success():
+    """Handle successful subscription payment"""
+    session_id = request.args.get('session_id')
+    
+    if not session_id:
+        flash('Invalid payment session', 'error')
+        return redirect(url_for('monetization.premium_home'))
+    
+    try:
+        # Retrieve the checkout session
+        checkout_session = stripe.checkout.Session.retrieve(session_id)
+        
+        if checkout_session.payment_status == 'paid':
+            # Update user subscription status
+            subscription_id = checkout_session.subscription
+            plan_id = checkout_session.metadata.get('plan_id')
             
-        # Process based on platform type
-        if platform == 'amazon':
-            return _process_amazon_conversion(data, db_session)
-        elif platform == 'streamtape':
-            return _process_streamtape_conversion(data, db_session)
+            # Store subscription details in session for now
+            # In production, you'd save this to the database
+            session['subscription_id'] = subscription_id
+            session['plan_id'] = plan_id
+            session['subscription_active'] = True
+            session['subscription_start'] = datetime.utcnow().isoformat()
+            
+            flash('Welcome to Cum Commander Premium! Your subscription is now active.', 'success')
+            logger.info(f"User {current_user.id} successfully subscribed to {plan_id}")
+            
+            return render_template('premium/success.html', 
+                                  plan=SUBSCRIPTION_PLANS.get(plan_id, {}),
+                                  session=checkout_session)
         else:
-            return {"error": f"Unsupported platform: {platform}"}
+            flash('Payment was not completed successfully', 'error')
+            return redirect(url_for('monetization.premium_home'))
             
     except Exception as e:
-        logger.error(f"Error processing conversion webhook: {e}")
-        return {"error": str(e)}
+        logger.error(f"Error processing successful payment: {e}")
+        flash(f'Error verifying payment: {str(e)}', 'error')
+        return redirect(url_for('monetization.premium_home'))
 
-def _process_amazon_conversion(data, db_session):
-    """
-    Process Amazon Associates conversion webhook.
+@monetization_bp.route('/ppv-success')
+@login_required
+def ppv_success():
+    """Handle successful pay-per-view payment"""
+    session_id = request.args.get('session_id')
+    video_id = request.args.get('video_id')
     
-    Args:
-        data: Webhook payload data
-        db_session: Database session
+    if not session_id or not video_id:
+        flash('Invalid payment session', 'error')
+        return redirect(url_for('index'))
+    
+    try:
+        # Retrieve the checkout session
+        checkout_session = stripe.checkout.Session.retrieve(session_id)
         
-    Returns:
-        dict: Result of processing
-    """
-    from models.monetization_tracking import MonetizationLink, Conversion
+        if checkout_session.payment_status == 'paid':
+            # Grant access to the video
+            # Store in session for now - in production, save to database
+            ppv_videos = session.get('ppv_videos', [])
+            if int(video_id) not in ppv_videos:
+                ppv_videos.append(int(video_id))
+                session['ppv_videos'] = ppv_videos
+            
+            flash('Payment successful! You now have access to this premium video.', 'success')
+            logger.info(f"User {current_user.id} purchased PPV access to video {video_id}")
+            
+            return redirect(url_for('video_detail', video_id=video_id))
+        else:
+            flash('Payment was not completed successfully', 'error')
+            return redirect(url_for('video_detail', video_id=video_id))
+            
+    except Exception as e:
+        logger.error(f"Error processing PPV payment: {e}")
+        flash(f'Error verifying payment: {str(e)}', 'error')
+        return redirect(url_for('video_detail', video_id=video_id))
+
+@monetization_bp.route('/cancel')
+def cancel():
+    """Handle cancelled payment"""
+    flash('Payment was cancelled. You can try again anytime.', 'info')
+    return render_template('premium/cancel.html')
+
+@monetization_bp.route('/manage')
+@login_required
+def manage_subscription():
+    """Manage subscription page"""
+    subscription_id = session.get('subscription_id')
+    plan_id = session.get('plan_id')
     
-    # Extract data
-    tracking_id = data.get('tracking_id')
-    transaction_id = data.get('transaction_id')
-    tag = data.get('tag')
-    amount = data.get('amount')
-    commission = data.get('commission')
-    currency = data.get('currency', 'USD')
+    subscription_info = None
+    if subscription_id:
+        try:
+            subscription = stripe.Subscription.retrieve(subscription_id)
+            subscription_info = {
+                'id': subscription.id,
+                'status': subscription.status,
+                'current_period_end': datetime.fromtimestamp(subscription.current_period_end),
+                'plan': SUBSCRIPTION_PLANS.get(plan_id, {}),
+                'cancel_at_period_end': subscription.cancel_at_period_end
+            }
+        except Exception as e:
+            logger.error(f"Error retrieving subscription: {e}")
     
-    if not all([tracking_id, transaction_id, amount]):
-        return {"error": "Missing required conversion data"}
+    return render_template('premium/manage.html', 
+                          subscription=subscription_info,
+                          ppv_videos=session.get('ppv_videos', []))
+
+@monetization_bp.route('/cancel-subscription', methods=['POST'])
+@login_required
+def cancel_subscription():
+    """Cancel user subscription"""
+    subscription_id = session.get('subscription_id')
+    
+    if not subscription_id:
+        flash('No active subscription found', 'error')
+        return redirect(url_for('monetization.manage_subscription'))
+    
+    try:
+        # Cancel the subscription at the end of the current period
+        subscription = stripe.Subscription.modify(
+            subscription_id,
+            cancel_at_period_end=True
+        )
         
-    # Find the link by tracking ID
-    link = db_session.query(MonetizationLink).filter(
-        MonetizationLink.url.like(f'%tracking_id={tracking_id}%')
-    ).first()
-    
-    if not link:
-        return {"error": f"No link found with tracking ID: {tracking_id}"}
+        flash('Your subscription will be cancelled at the end of the current billing period.', 'info')
+        logger.info(f"User {current_user.id} cancelled subscription {subscription_id}")
         
-    # Check if conversion already exists
-    existing = db_session.query(Conversion).filter_by(
-        transaction_id=transaction_id
-    ).first()
+    except Exception as e:
+        logger.error(f"Error cancelling subscription: {e}")
+        flash(f'Error cancelling subscription: {str(e)}', 'error')
     
-    if existing:
-        return {"message": "Conversion already recorded", "id": existing.id}
+    return redirect(url_for('monetization.manage_subscription'))
+
+@monetization_bp.route('/webhook', methods=['POST'])
+def stripe_webhook():
+    """Handle Stripe webhooks"""
+    payload = request.get_data(as_text=True)
+    sig_header = request.headers.get('Stripe-Signature')
+    
+    # Webhook endpoint secret (set this in your Stripe dashboard)
+    endpoint_secret = os.environ.get('STRIPE_WEBHOOK_SECRET')
+    
+    try:
+        event = stripe.Webhook.construct_event(
+            payload, sig_header, endpoint_secret
+        )
+    except ValueError:
+        logger.error("Invalid payload in webhook")
+        return 'Invalid payload', 400
+    except stripe.error.SignatureVerificationError:
+        logger.error("Invalid signature in webhook")
+        return 'Invalid signature', 400
+    
+    # Handle the event
+    if event['type'] == 'checkout.session.completed':
+        session = event['data']['object']
+        logger.info(f"Checkout session completed: {session['id']}")
         
-    # Create new conversion
-    conversion = Conversion(
-        link_id=link.id,
-        transaction_id=transaction_id,
-        amount=float(amount),
-        commission=float(commission) if commission else None,
-        currency=currency,
-        status='pending',
-        event_metadata={
-            'platform': 'amazon',
-            'tag': tag,
-            'raw_data': data
-        },
-        timestamp=datetime.utcnow()
-    )
+        # Handle successful payment
+        # In production, update database records here
+        
+    elif event['type'] == 'invoice.payment_succeeded':
+        invoice = event['data']['object']
+        logger.info(f"Invoice payment succeeded: {invoice['id']}")
+        
+        # Handle successful recurring payment
+        
+    elif event['type'] == 'customer.subscription.deleted':
+        subscription = event['data']['object']
+        logger.info(f"Subscription cancelled: {subscription['id']}")
+        
+        # Handle subscription cancellation
+        
+    else:
+        logger.info(f"Unhandled event type: {event['type']}")
     
-    db_session.add(conversion)
-    db_session.commit()
+    return jsonify(success=True)
+
+def has_premium_access(user_id=None):
+    """Check if user has premium access"""
+    if not user_id and current_user.is_authenticated:
+        user_id = current_user.id
+    
+    # Check session for subscription status
+    return session.get('subscription_active', False)
+
+def has_video_access(video_id, user_id=None):
+    """Check if user has access to specific video"""
+    if not user_id and current_user.is_authenticated:
+        user_id = current_user.id
+    
+    # Check if user has premium subscription
+    if has_premium_access(user_id):
+        return True
+    
+    # Check if user purchased this specific video
+    ppv_videos = session.get('ppv_videos', [])
+    return video_id in ppv_videos
+
+def get_subscription_status(user_id=None):
+    """Get user's subscription status"""
+    if not user_id and current_user.is_authenticated:
+        user_id = current_user.id
     
     return {
-        "success": True,
-        "id": conversion.id,
-        "message": "Conversion recorded successfully"
-    }
-
-def _process_streamtape_conversion(data, db_session):
-    """
-    Process Streamtape conversion webhook.
-    
-    Args:
-        data: Webhook payload data
-        db_session: Database session
-        
-    Returns:
-        dict: Result of processing
-    """
-    from models.monetization_tracking import MonetizationLink, Conversion
-    
-    # Extract data
-    video_id = data.get('file_id')
-    transaction_id = data.get('transaction_id')
-    amount = data.get('amount')
-    currency = data.get('currency', 'USD')
-    
-    if not all([video_id, transaction_id, amount]):
-        return {"error": "Missing required conversion data"}
-        
-    # Find the link by video ID
-    link = db_session.query(MonetizationLink).filter(
-        MonetizationLink.url.like(f'%{video_id}%')
-    ).first()
-    
-    if not link:
-        return {"error": f"No link found with video ID: {video_id}"}
-        
-    # Check if conversion already exists
-    existing = db_session.query(Conversion).filter_by(
-        transaction_id=transaction_id
-    ).first()
-    
-    if existing:
-        return {"message": "Conversion already recorded", "id": existing.id}
-        
-    # Create new conversion
-    conversion = Conversion(
-        link_id=link.id,
-        transaction_id=transaction_id,
-        amount=float(amount),
-        # Streamtape gives 15% commission by default
-        commission=float(amount) * 0.15,
-        currency=currency,
-        status='approved',  # Streamtape conversions are pre-approved
-        event_metadata={
-            'platform': 'streamtape',
-            'video_id': video_id,
-            'raw_data': data
-        },
-        timestamp=datetime.utcnow()
-    )
-    
-    db_session.add(conversion)
-    db_session.commit()
-    
-    return {
-        "success": True,
-        "id": conversion.id,
-        "message": "Conversion recorded successfully"
+        'has_premium': has_premium_access(user_id),
+        'subscription_id': session.get('subscription_id'),
+        'plan_id': session.get('plan_id'),
+        'ppv_videos': session.get('ppv_videos', [])
     }

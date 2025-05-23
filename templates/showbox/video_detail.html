@@ -7,18 +7,57 @@
     <!-- Video Player -->
     <div class="video-player-container">
         <div class="video-player">
-            {% if video.embed_code %}
-                {{ video.embed_code|safe }}
-            {% elif video.mirrored_url %}
-                <iframe src="{{ video.mirrored_url }}" allowfullscreen></iframe>
-            {% elif video.streamtape_url %}
-                <iframe src="{{ video.streamtape_url }}" allowfullscreen></iframe>
-            {% elif video.doodstream_url %}
-                <iframe src="{{ video.doodstream_url }}" allowfullscreen></iframe>
-            {% else %}
-                <div style="display: flex; align-items: center; justify-content: center; height: 100%; background-color: var(--bg-dark); color: var(--text-muted);">
-                    <p>Video source unavailable</p>
+            {% if video.is_premium and not session.get('subscription_active') and video.id not in session.get('ppv_videos', []) %}
+                <!-- Premium Video Paywall -->
+                <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; background: linear-gradient(135deg, var(--bg-dark) 0%, #2d1810 100%); color: var(--text-primary); text-align: center; padding: 40px;">
+                    <div style="font-size: 4rem; color: var(--primary); margin-bottom: 20px;">
+                        <i class="fas fa-crown"></i>
+                    </div>
+                    <h3 style="margin-bottom: 15px; color: var(--text-primary);">Premium Content</h3>
+                    <p style="color: var(--text-secondary); margin-bottom: 30px; max-width: 400px;">
+                        This is exclusive premium content. Upgrade to premium or purchase this video to unlock full access.
+                    </p>
+                    
+                    <div style="display: flex; gap: 15px; flex-wrap: wrap; justify-content: center;">
+                        {% if video.is_exclusive %}
+                            <div style="text-align: center; margin-bottom: 20px;">
+                                <div style="font-size: 1.5rem; color: #ffd700; margin-bottom: 5px;">$9.99</div>
+                                <a href="{{ url_for('monetization.pay_per_view', video_id=video.id) }}" class="btn" style="background: linear-gradient(135deg, #ffd700, #ffed4e); color: #000;">
+                                    <i class="fas fa-video"></i> Buy This Video
+                                </a>
+                            </div>
+                        {% elif video.is_premium %}
+                            <div style="text-align: center; margin-bottom: 20px;">
+                                <div style="font-size: 1.5rem; color: var(--primary); margin-bottom: 5px;">$4.99</div>
+                                <a href="{{ url_for('monetization.pay_per_view', video_id=video.id) }}" class="btn">
+                                    <i class="fas fa-video"></i> Buy This Video
+                                </a>
+                            </div>
+                        {% endif %}
+                        
+                        <div style="text-align: center;">
+                            <div style="font-size: 1.2rem; color: var(--primary); margin-bottom: 5px;">Unlimited Access</div>
+                            <a href="{{ url_for('monetization.premium_home') }}" class="btn" style="background-color: var(--primary);">
+                                <i class="fas fa-star"></i> Get Premium
+                            </a>
+                        </div>
+                    </div>
                 </div>
+            {% else %}
+                <!-- Regular Video Player -->
+                {% if video.embed_code %}
+                    {{ video.embed_code|safe }}
+                {% elif video.mirrored_url %}
+                    <iframe src="{{ video.mirrored_url }}" allowfullscreen></iframe>
+                {% elif video.streamtape_url %}
+                    <iframe src="{{ video.streamtape_url }}" allowfullscreen></iframe>
+                {% elif video.doodstream_url %}
+                    <iframe src="{{ video.doodstream_url }}" allowfullscreen></iframe>
+                {% else %}
+                    <div style="display: flex; align-items: center; justify-content: center; height: 100%; background-color: var(--bg-dark); color: var(--text-muted);">
+                        <p>Video source unavailable</p>
+                    </div>
+                {% endif %}
             {% endif %}
         </div>
         

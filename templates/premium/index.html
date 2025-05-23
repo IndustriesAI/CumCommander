@@ -1,0 +1,120 @@
+{% extends 'showbox/base.html' %}
+
+{% block title %}Cum Commander Premium - Unlock Exclusive Content{% endblock %}
+
+{% block content %}
+<!-- Premium Hero Section -->
+<section class="hero" style="background: linear-gradient(135deg, #ff4d4d 0%, #cc3d3d 100%); height: 400px;">
+    <div class="hero-content" style="text-align: center; padding: 80px 40px;">
+        <h1 style="font-size: 3rem; margin-bottom: 20px; color: white;">Upgrade to Premium</h1>
+        <p style="font-size: 1.3rem; color: rgba(255,255,255,0.9); margin-bottom: 30px; max-width: 800px; margin-left: auto; margin-right: auto;">
+            Unlock unlimited access to exclusive content, HD streaming, and premium features. Join thousands of satisfied members!
+        </p>
+        <div style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap;">
+            <span style="background-color: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 0.9rem;">✓ Unlimited HD Videos</span>
+            <span style="background-color: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 0.9rem;">✓ Exclusive Content</span>
+            <span style="background-color: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 0.9rem;">✓ No Ads</span>
+            <span style="background-color: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 0.9rem;">✓ Priority Support</span>
+        </div>
+    </div>
+</section>
+
+<div class="container">
+    <!-- Subscription Plans -->
+    <section style="margin: 60px 0;">
+        <h2 class="section-title" style="text-align: center; margin-bottom: 40px;">Choose Your Plan</h2>
+        
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 30px; max-width: 1000px; margin: 0 auto;">
+            <!-- Premium Monthly -->
+            <div class="pricing-card" style="background: linear-gradient(135deg, var(--bg-light) 0%, var(--bg-dark) 100%); border-radius: 12px; padding: 30px; text-align: center; position: relative; border: 2px solid transparent;">
+                <h3 style="font-size: 1.5rem; margin-bottom: 10px; color: var(--text-primary);">Premium Monthly</h3>
+                <div style="font-size: 3rem; font-weight: 700; color: var(--primary); margin: 20px 0;">
+                    $19<span style="font-size: 1rem; font-weight: 400;">.99</span>
+                </div>
+                <p style="color: var(--text-muted); margin-bottom: 30px;">per month</p>
+                
+                <ul style="list-style: none; text-align: left; margin-bottom: 30px;">
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Unlimited HD video access</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Exclusive premium content</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Ad-free experience</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Download for offline viewing</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Priority customer support</li>
+                </ul>
+                
+                <a href="{{ url_for('monetization.subscribe', plan_id='premium_monthly') }}" class="btn" style="width: 100%; padding: 15px; font-size: 1.1rem;">Get Premium Monthly</a>
+            </div>
+            
+            <!-- Premium Yearly (Popular) -->
+            <div class="pricing-card" style="background: linear-gradient(135deg, var(--bg-light) 0%, var(--bg-dark) 100%); border-radius: 12px; padding: 30px; text-align: center; position: relative; border: 2px solid var(--primary); transform: scale(1.05);">
+                <div style="position: absolute; top: -15px; left: 50%; transform: translateX(-50%); background-color: var(--primary); color: white; padding: 8px 24px; border-radius: 20px; font-size: 0.9rem; font-weight: 600;">MOST POPULAR</div>
+                
+                <h3 style="font-size: 1.5rem; margin-bottom: 10px; color: var(--text-primary);">Premium Yearly</h3>
+                <div style="font-size: 3rem; font-weight: 700; color: var(--primary); margin: 20px 0;">
+                    $199<span style="font-size: 1rem; font-weight: 400;">.99</span>
+                </div>
+                <p style="color: var(--text-muted); margin-bottom: 10px;">per year</p>
+                <p style="color: var(--primary); font-weight: 600; margin-bottom: 20px;">Save $40 annually!</p>
+                
+                <ul style="list-style: none; text-align: left; margin-bottom: 30px;">
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Everything in Monthly plan</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>2 months free (14 months total)</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Early access to new content</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>Exclusive member events</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: var(--primary); margin-right: 10px;"></i>VIP customer support</li>
+                </ul>
+                
+                <a href="{{ url_for('monetization.subscribe', plan_id='premium_yearly') }}" class="btn" style="width: 100%; padding: 15px; font-size: 1.1rem; background-color: var(--primary); box-shadow: 0 4px 15px rgba(255, 77, 77, 0.3);">Get Premium Yearly</a>
+            </div>
+            
+            <!-- VIP Monthly -->
+            <div class="pricing-card" style="background: linear-gradient(135deg, var(--bg-light) 0%, var(--bg-dark) 100%); border-radius: 12px; padding: 30px; text-align: center; position: relative; border: 2px solid transparent;">
+                <h3 style="font-size: 1.5rem; margin-bottom: 10px; color: var(--text-primary);">VIP Monthly</h3>
+                <div style="font-size: 3rem; font-weight: 700; color: #ffd700; margin: 20px 0;">
+                    $49<span style="font-size: 1rem; font-weight: 400;">.99</span>
+                </div>
+                <p style="color: var(--text-muted); margin-bottom: 30px;">per month</p>
+                
+                <ul style="list-style: none; text-align: left; margin-bottom: 30px;">
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: #ffd700; margin-right: 10px;"></i>Everything in Premium plan</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: #ffd700; margin-right: 10px;"></i>4K Ultra HD streaming</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: #ffd700; margin-right: 10px;"></i>Exclusive VIP-only content</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: #ffd700; margin-right: 10px;"></i>Live streaming access</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: #ffd700; margin-right: 10px;"></i>Personal content requests</li>
+                    <li style="padding: 8px 0; color: var(--text-secondary);"><i class="fas fa-check" style="color: #ffd700; margin-right: 10px;"></i>Direct creator chat access</li>
+                </ul>
+                
+                <a href="{{ url_for('monetization.subscribe', plan_id='vip_monthly') }}" class="btn" style="width: 100%; padding: 15px; font-size: 1.1rem; background: linear-gradient(135deg, #ffd700, #ffed4e); color: #000;">Get VIP Access</a>
+            </div>
+        </div>
+    </section>
+    
+    <!-- Pay-Per-View Info -->
+    <section style="margin: 60px 0; background-color: var(--bg-light); padding: 40px; border-radius: 12px;">
+        <h2 class="section-title" style="text-align: center; margin-bottom: 30px;">Or Try Pay-Per-View</h2>
+        
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 30px; text-align: center;">
+            <div>
+                <div style="font-size: 2rem; color: var(--primary); margin-bottom: 15px;">$2.99</div>
+                <h4 style="margin-bottom: 10px;">Standard Videos</h4>
+                <p style="color: var(--text-muted); font-size: 0.9rem;">Access individual premium videos without commitment</p>
+            </div>
+            
+            <div>
+                <div style="font-size: 2rem; color: var(--primary); margin-bottom: 15px;">$4.99</div>
+                <h4 style="margin-bottom: 10px;">Premium Videos</h4>
+                <p style="color: var(--text-muted); font-size: 0.9rem;">High-quality exclusive content from top creators</p>
+            </div>
+            
+            <div>
+                <div style="font-size: 2rem; color: #ffd700; margin-bottom: 15px;">$9.99</div>
+                <h4 style="margin-bottom: 10px;">Exclusive Videos</h4>
+                <p style="color: var(--text-muted); font-size: 0.9rem;">Ultra-rare content and limited releases</p>
+            </div>
+        </div>
+        
+        <div style="text-align: center; margin-top: 30px;">
+            <p style="color: var(--text-secondary);">Pay only for what you watch - perfect for trying out premium content!</p>
+        </div>
+    </section>
+</div>
+{% endblock %}

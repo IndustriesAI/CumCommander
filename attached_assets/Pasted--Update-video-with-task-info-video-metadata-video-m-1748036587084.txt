@@ -1,0 +1,115 @@
+
+            # Update video with task info
+            video.metadata = {
+                **(video.metadata or {}),
+                "task_id": task.id,
+                "original_filename": file.filename
+            }
+            
+            self.db.commit()
+            self.db.refresh(video)
+            
+            return video
+        except Exception as e:
+            # Clean up on error
+            if os.path.exists(temp_dir):
+                shutil.rmtree(temp_dir)
+            
+            # Update video status
+            video.is_processing = False
+            video.metadata = {
+                **(video.metadata or {}),
+                "error": str(e)
+            }
+            self.db.commit()
+            
+            raise HTTPException(status_code=500, detail=f"Error processing video: {str(e)}")
+    
+    def get_videos(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        is_active: Optional[bool] = True,
+        uploader_id: Optional[int] = None,
+        tag_name: Optional[str] = None
+    ) -> List[Video]:
+        """Get videos with filters"""
+        query = self.db.query(Video)
+        
+        if is_active is not None:
+            query = query.filter(Video.is_active == is_active)
+        
+        if uploader_id is not None:
+            query = query.filter(Video.uploader_id == uploader_id)
+        
+        if tag_name is not None:
+            query = query.join(Video.tags).filter(Tag.name == tag_name)
+        
+        return query.order_by(Video.created_at.desc()).offset(skip).limit(limit).all()
+    
+    def get_video(self, video_id: int) -> Optional[Video]:
+        """Get a video by ID"""
+        return self.db.query(Video).filter(Video.id == video_id).first()
+    
+    def update_video(
+        self,
+        video_id: int,
+        title: Optional[str] = None,
+        description: Optional[str] = None,
+        thumbnail_url: Optional[str] = None,
+        is_active: Optional[bool] = None,
+        tags: Optional[List[str]] = None
+    ) -> Optional[Video]:
+        """Update a video"""
+        video = self.db.query(Video).filter(Video.id == video_id).first()
+        if not video:
+            return None
+        
+        # Update fields if provided
+        if title is not None:
+            video.title = title
+        
+        if description is not None:
+            video.description = description
+        
+        if thumbnail_url is not None:
+            video.thumbnail_url = thumbnail_url
+        
+        if is_active is not None:
+            video.is_active = is_active
+        
+        if tags is not None:
+            # Clear existing tags
+            video.tags = []
+            
+            # Add new tags
+            for tag_name in tags:
+                tag = self.db.query(Tag).filter(Tag.name == tag_name).first()
+                if not tag:
+                    tag = Tag(name=tag_name)
+                    self.db.add(tag)
+                    self.db.flush()
+                
+                video.tags.append(tag)
+        
+        video.updated_at = datetime.utcnow()
+        self.db.commit()
+        self.db.refresh(video)
+        
+        return video
+    
+    def delete_video(self, video_id: int) -> bool:
+        """Delete a video"""
+        video = self.db.query(Video).filter(Video.id == video_id).first()
+        if not video:
+            return False
+        
+        # Soft delete by marking as inactive
+        video.is_active = False
+        self.db.commit()
+        
+        return True
+    
+    def increment_view(self, video_id: int) -> bool:
+        """Increment the view count for a video"""
+        video = self.db.query(Video).filter(Video.id == video_

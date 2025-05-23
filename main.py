@@ -33,14 +33,16 @@ logger.info("Cum Commander application starting...")
 from models import db, User, Video, Category, Tag, ProcessingQueue, Setting, video_tags
 from models import create_default_categories, create_admin_user
 
-# Import admin module
+# Import admin module and monetization
 from admin import admin as admin_blueprint
+from monetization import monetization_bp
 
 # Initialize database with app
 db.init_app(app)
 
 # Register blueprints
 app.register_blueprint(admin_blueprint)
+app.register_blueprint(monetization_bp)
 
 # Initialize login manager
 login_manager = LoginManager()
@@ -271,9 +273,9 @@ def admin_logout():
 @login_required
 def admin_dashboard():
     """Admin dashboard"""
-    if not current_user.is_admin:
+    if not current_user.is_authenticated or not current_user.is_admin:
         flash('Access denied. Admin privileges required.', 'danger')
-        return redirect(url_for('index'))
+        return redirect(url_for('admin_login'))
     
     # Dashboard statistics
     video_count = Video.query.count()
@@ -459,9 +461,9 @@ def admin_delete_tag(tag_id):
 @login_required
 def admin_fetch():
     """Fetch videos from external sources"""
-    if not current_user.is_admin:
+    if not current_user.is_authenticated or not current_user.is_admin:
         flash('Access denied. Admin privileges required.', 'danger')
-        return redirect(url_for('index'))
+        return redirect(url_for('admin_login'))
     
     # Get API credentials status
     streamtape_api_key = os.environ.get('STREAMTAPE_KEY')
