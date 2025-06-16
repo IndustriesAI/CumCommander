@@ -771,58 +771,6 @@ def update_analytics():
             'message': f'Error updating analytics: {str(e)}'
         }), 500
 
-@admin.route('/api/settings', methods=['GET'])
-@admin_required
-def get_settings():
-    """Get all settings as JSON"""
-    try:
-        # Get all settings from database or config
-        settings = {
-            'streamtape_api_login': os.environ.get('STREAMTAPE_LOGIN', ''),
-            'streamtape_api_key': os.environ.get('STREAMTAPE_KEY', ''),
-            'doodstream_api_key': os.environ.get('DOODSTREAM_API_KEY', ''),
-            'mirrored_api_key': os.environ.get('MIRRORED_API_KEY', ''),
-            'max_videos_per_run': 20,
-            'request_delay': 2,
-            'redtube_enabled': True,
-            'streamtape_enabled': bool(os.environ.get('STREAMTAPE_KEY')),
-            'doodstream_enabled': bool(os.environ.get('DOODSTREAM_API_KEY')),
-            'mirrored_enabled': bool(os.environ.get('MIRRORED_API_KEY'))
-        }
-        
-        return jsonify({
-            'success': True,
-            'settings': settings
-        })
-    except Exception as e:
-        logger.error(f"Error getting settings: {e}")
-        return jsonify({
-            'success': False,
-            'message': str(e)
-        }), 500
-
-@admin.route('/api/settings', methods=['PUT'])
-@admin_required
-def update_settings():
-    """Update settings"""
-    try:
-        data = request.get_json()
-        
-        # Note: In a production app, you'd want to save these to a database
-        # For now, we'll just return success since environment variables
-        # are typically set at the system level
-        
-        return jsonify({
-            'success': True,
-            'message': 'Settings updated successfully'
-        })
-    except Exception as e:
-        logger.error(f"Error updating settings: {e}")
-        return jsonify({
-            'success': False,
-            'message': str(e)
-        }), 500
-
 def init_admin(app):
     """Initialize the admin module with the Flask app"""
     app.register_blueprint(admin)
