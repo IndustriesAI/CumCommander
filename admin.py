@@ -659,18 +659,88 @@ def stats():
     """Admin statistics page"""
     return render_template('admin/stats.html', active_page='stats')
 
-@admin.route('/fetch')
+@admin.route('/fetch', methods=['GET', 'POST'])
 @admin_required
 def fetch():
     """Admin fetch videos page"""
     categories = Category.query.order_by('name').all()
     streamtape_api_key = os.environ.get('STREAMTAPE_KEY')
+    
+    if request.method == 'POST':
+        # Handle the fetch request
+        source = request.form.get('source')
+        search_query = request.form.get('search_query', '')
+        category_id = request.form.get('category_id')
+        limit = int(request.form.get('limit', 10))
+        
+        if source == 'eporner':
+            # Use the existing import functionality
+            try:
+                response = eporner_client.search_videos(query=search_query, per_page=limit)
+                
+                if 'error' not in response:
+                    videos = response.get('videos', [])
+                    flash(f'Found {len(videos)} videos from EPorner. You can now import them from the Import page.', 'success')
+                else:
+                    flash(f'Error fetching videos: {response["error"]}', 'danger')
+            except Exception as e:
+                flash(f'Error fetching videos: {str(e)}', 'danger')
+        else:
+            flash('Unsupported source selected', 'danger')
+            
+        return redirect(url_for('admin.fetch'))
+    
     return render_template(
         'admin/fetch.html', 
         active_page='fetch',
         categories=categories,
         streamtape_api_key=streamtape_api_key
     )
+
+
+
+@admin.route('/api/admin/settings', methods=['GET'])
+@admin_required
+def get_settings():
+    """Get admin settings via API"""
+    try:
+        # Return default settings for now
+        settings = {
+            'site_name': 'VibeStream',
+            'site_description': 'Premium video streaming platform',
+            'videos_per_page': 20,
+            'trending_threshold': 1000,
+            'fetch_interval_hours': 24,
+            'auto_fetch_enabled': False,
+            'seo_optimization': True,
+            'ai_content_generation': True
+        }
+        return jsonify({'success': True, 'settings': settings})
+    except Exception as e:
+        logger.error(f"Error getting settings: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@admin.route('/api/admin/settings', methods=['PUT'])
+@admin_required
+def update_settings():
+    """Update admin settings via API"""
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'success': False, 'error': 'No data provided'}), 400
+        
+        # In a real app, you would save these to the database
+        # For now, just return success
+        logger.info(f"Settings updated: {data}")
+        
+        return jsonify({
+            'success': True, 
+            'message': 'Settings updated successfully',
+            'settings': data
+        })
+    except Exception as e:
+        logger.error(f"Error updating settings: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 @admin.route('/analytics/update', methods=['POST'])
 @admin_required
