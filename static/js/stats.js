@@ -360,3 +360,182 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
+let categoryChart, queueChart;
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadDashboardStats();
+    initCharts();
+    
+    // Refresh button
+    document.getElementById('refresh-stats-btn').addEventListener('click', function() {
+        this.disabled = true;
+        this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Refreshing...';
+        
+        loadDashboardStats().finally(() => {
+            this.disabled = false;
+            this.innerHTML = '<i class="fas fa-sync-alt"></i> Refresh';
+        });
+    });
+    
+    // Auto-refresh every 60 seconds
+    setInterval(loadDashboardStats, 60000);
+});
+
+/**
+ * Load dashboard statistics
+ */
+function loadDashboardStats() {
+    return fetch('/api/admin/stats')
+    .then(response => response.json())
+    .then(data => {
+        updateStatsCounters(data);
+        updateCharts(data);
+        updateRecentActivity(data.recent);
+    })
+    .catch(error => {
+        console.error('Error loading dashboard stats:', error);
+    });
+}
+
+/**
+ * Update statistics counters
+ */
+function updateStatsCounters(data) {
+    document.getElementById('total-videos').textContent = data.general.total_videos.toLocaleString();
+    document.getElementById('total-views').textContent = data.general.total_views.toLocaleString();
+    document.getElementById('total-likes').textContent = data.general.total_likes.toLocaleString();
+    document.getElementById('pending-queue').textContent = data.queue.pending.toLocaleString();
+}
+
+/**
+ * Initialize charts
+ */
+function initCharts() {
+    // Category Chart
+    const categoryCtx = document.getElementById('categoryChart').getContext('2d');
+    categoryChart = new Chart(categoryCtx, {
+        type: 'doughnut',
+        data: {
+            labels: [],
+            datasets: [{
+                data: [],
+                backgroundColor: [
+                    '#FF6384',
+                    '#36A2EB',
+                    '#FFCE56',
+                    '#4BC0C0',
+                    '#9966FF',
+                    '#FF9F40',
+                    '#FF6384',
+                    '#C9CBCF'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        color: '#fff'
+                    }
+                }
+            }
+        }
+    });
+    
+    // Queue Chart
+    const queueCtx = document.getElementById('queueChart').getContext('2d');
+    queueChart = new Chart(queueCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Pending', 'Processing', 'Completed', 'Failed'],
+            datasets: [{
+                label: 'Queue Items',
+                data: [0, 0, 0, 0],
+                backgroundColor: [
+                    '#FFC107',
+                    '#17A2B8',
+                    '#28A745',
+                    '#DC3545'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        color: '#fff'
+                    }
+                },
+                x: {
+                    ticks: {
+                        color: '#fff'
+                    }
+                }
+            }
+        }
+    });
+}
+
+/**
+ * Update charts with new data
+ */
+function updateCharts(data) {
+    // Update category chart
+    if (data.categories && data.categories.length > 0) {
+        categoryChart.data.labels = data.categories.map(cat => cat.name);
+        categoryChart.data.datasets[0].data = data.categories.map(cat => cat.count);
+        categoryChart.update();
+    }
+    
+    // Update queue chart
+    if (data.queue) {
+        queueChart.data.datasets[0].data = [
+            data.queue.pending || 0,
+            data.queue.processing || 0,
+            data.queue.completed || 0,
+            data.queue.failed || 0
+        ];
+        queueChart.update();
+    }
+}
+
+/**
+ * Update recent activity
+ */
+function updateRecentActivity(recentData) {
+    const activityList = document.getElementById('activity-list');
+    activityList.innerHTML = '';
+    
+    if (recentData && recentData.videos) {
+        recentData.videos.forEach(video => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${new Date(video.created_at).toLocaleString()}</td>
+                <td>Video Added</td>
+                <td>${video.title}</td>
+            `;
+            activityList.appendChild(row);
+        });
+    }
+    
+    if (recentData && recentData.queue) {
+        recentData.queue.forEach(item => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${new Date(item.updated_at).toLocaleString()}</td>
+                <td>Queue ${item.status}</td>
+                <td>Source ID: ${item.source_id}</td>
+            `;
+            activityList.appendChild(row);
+        });
+    }
+}

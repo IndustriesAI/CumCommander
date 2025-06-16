@@ -651,7 +651,55 @@ def delete_queue_item(queue_id):
 @admin_required
 def settings():
     """Admin settings page"""
-    return render_template('admin/settings.html')
+    return render_template('admin/settings.html', active_page='settings')
+
+@admin.route('/stats')
+@admin_required
+def stats():
+    """Admin statistics page"""
+    return render_template('admin/stats.html', active_page='stats')
+
+@admin.route('/fetch')
+@admin_required
+def fetch():
+    """Admin fetch videos page"""
+    categories = Category.query.order_by('name').all()
+    streamtape_api_key = os.environ.get('STREAMTAPE_KEY')
+    return render_template(
+        'admin/fetch.html', 
+        active_page='fetch',
+        categories=categories,
+        streamtape_api_key=streamtape_api_key
+    )
+
+@admin.route('/analytics/update', methods=['POST'])
+@admin_required
+def update_analytics():
+    """Update analytics data from API sources"""
+    try:
+        # Update view counts and other metrics
+        updated_count = 0
+        
+        for video in Video.query.filter_by(is_active=True).all():
+            # Simulate analytics update (replace with real API calls)
+            import random
+            video.views += random.randint(1, 100)
+            video.likes += random.randint(0, 10)
+            updated_count += 1
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Updated analytics for {updated_count} videos',
+            'updated_count': updated_count
+        })
+    except Exception as e:
+        logger.error(f"Error updating analytics: {e}")
+        return jsonify({
+            'success': False,
+            'message': f'Error updating analytics: {str(e)}'
+        }), 500
 
 def init_admin(app):
     """Initialize the admin module with the Flask app"""

@@ -177,3 +177,104 @@ document.addEventListener('DOMContentLoaded', function() {
         return element ? (element.checked ? 'true' : 'false') : 'false';
     }
 });
+document.addEventListener('DOMContentLoaded', function() {
+    loadSettings();
+    
+    // Save settings button
+    document.getElementById('save-settings-btn').addEventListener('click', saveSettings);
+});
+
+/**
+ * Load current settings
+ */
+function loadSettings() {
+    fetch('/api/admin/settings')
+    .then(response => response.json())
+    .then(data => {
+        // Populate form fields
+        for (const [key, setting] of Object.entries(data)) {
+            const input = document.getElementById(key);
+            if (input) {
+                if (input.type === 'checkbox') {
+                    input.checked = setting.value === 'true' || setting.value === true;
+                } else {
+                    input.value = setting.value || '';
+                }
+            }
+        }
+    })
+    .catch(error => {
+        console.error('Error loading settings:', error);
+        showAlert('Error loading settings', 'danger');
+    });
+}
+
+/**
+ * Save settings
+ */
+function saveSettings() {
+    const settings = {};
+    
+    // Collect all form inputs
+    const forms = ['general-settings-form', 'content-settings-form', 'api-settings-form', 'analytics-settings-form'];
+    
+    forms.forEach(formId => {
+        const form = document.getElementById(formId);
+        if (form) {
+            const formData = new FormData(form);
+            for (const [key, value] of formData.entries()) {
+                const input = form.querySelector(`[name="${key}"]`);
+                if (input && input.type === 'checkbox') {
+                    settings[key] = input.checked;
+                } else {
+                    settings[key] = value;
+                }
+            }
+        }
+    });
+    
+    // Save settings
+    fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(settings)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.message) {
+            showAlert('Settings saved successfully', 'success');
+        } else {
+            showAlert('Error saving settings', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('Error saving settings:', error);
+        showAlert('Error saving settings', 'danger');
+    });
+}
+
+/**
+ * Show alert message
+ */
+function showAlert(message, type) {
+    // Create alert element
+    const alert = document.createElement('div');
+    alert.className = `alert alert-${type} alert-dismissible fade show`;
+    alert.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    // Insert at top of container
+    const container = document.querySelector('.container-fluid');
+    container.insertBefore(alert, container.firstChild);
+    
+    // Auto-dismiss after 3 seconds
+    setTimeout(() => {
+        if (alert.parentNode) {
+            alert.remove();
+        }
+    }, 3000);
+}
