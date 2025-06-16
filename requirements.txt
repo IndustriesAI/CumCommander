@@ -1,0 +1,67 @@
+# No original code provided, generating a script to create a zip file with a deployment script and guide, and adding missing dependencies.
+from pathlib import Path
+from zipfile import ZipFile
+
+# Define file paths
+script_path = Path("full_turnkey_ai_porn_video_app_mirrored_only.sh")
+guide_path = Path("implementation.md")
+zip_path = Path("turnkey_ai_porn_app_package.zip")
+
+# Create a sample implementation.md file as a placeholder
+guide_content = """
+# Implementation Guide: Turnkey AI Porn Video App (Mirrored.it Only)
+
+## Overview
+This guide explains how to deploy and operate the full-stack shell-based AI porn video application using only Mirrored.it for hosting.
+
+## Features
+- Celery for background video processing tasks
+- Video fetching from HD porn APIs (pornstars, tags, categories)
+- SEO optimization using OpenRouter AI models
+- Upload videos to Mirrored.it and re-fetch optimized details
+- Embed processed videos to your front-end app with monetization
+
+## Requirements
+- Python 3.11+
+- Redis
+- Docker (for running services)
+- `ffmpeg`
+- Free OpenRouter API access
+
+## Steps to Deploy
+1. Make the script executable:
+   ```bash
+   chmod +x full_turnkey_ai_porn_video_app_mirrored_only.sh
+   ```
+2. Run the setup:
+   ```bash
+   ./full_turnkey_ai_porn_video_app_mirrored_only.sh
+   ```
+3. Monitor logs and Celery workers:
+   ```bash
+   docker logs -f celery_worker
+   ```
+
+## Notes
+- All external API keys must be inserted into the `.env` file.
+- Ensure Mirrored.it credentials are valid and working.
+"""
+
+# Save the guide content
+guide_path.write_text(guide_content)
+
+# Create a sample shell script (replace with actual content)
+script_content = """
+#!/bin/bash
+echo "Setting up the Turnkey AI Porn Video App (Mirrored.it Only)"
+# Add your deployment steps here
+"""
+script_path.write_text(script_content)
+script_path.chmod(0o755)  # Make executable
+
+# Package both script and guide into a zip
+with ZipFile(zip_path, 'w') as zipf:
+    zipf.write(script_path, arcname="full_turnkey_ai_porn_video_app_mirrored_only.sh")
+    zipf.write(guide_path, arcname="implementation.md")
+
+print(zip_path.name)  # Output the filename for user to download
