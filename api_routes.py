@@ -5,9 +5,9 @@ Provides RESTful API endpoints for the VibeStream application
 import os
 import json
 import logging
-from flask import Blueprint, jsonify, request, current_app, g
-from werkzeug.utils import secure_filename
+from flask import Blueprint, request, jsonify
 import uuid
+from werkzeug.utils import secure_filename
 
 # Import Crux framework components
 from crux.crux_manager import CruxManager
@@ -37,13 +37,13 @@ def get_crux_manager():
             'DOODSTREAM_API_KEY': os.environ.get('DOODSTREAM_API_KEY'),
             'REDTUBE_API_KEY': os.environ.get('REDTUBE_API_KEY')
         }
-        
+
         # Create instance
         g.crux_manager = CruxManager(
             database=None,  # We'll handle database access separately
             config=config
         )
-        
+
     return g.crux_manager
 
 # Video Search API
@@ -64,7 +64,7 @@ def search_videos():
     tags = tags_param.split(',') if tags_param else None
     page = int(request.args.get('page', 1))
     limit = int(request.args.get('limit', 20))
-    
+
     crux = get_crux_manager()
     results = crux.search_videos(
         query=query,
@@ -73,7 +73,7 @@ def search_videos():
         page=page,
         limit=limit
     )
-    
+
     return jsonify(results)
 
 @api.route('/videos/import', methods=['POST'])
@@ -86,23 +86,23 @@ def import_video():
     - providers: List of hosting providers (default: ["streamtape", "doodstream"])
     """
     data = request.json
-    
+
     if not data:
         return jsonify({"error": "No data provided"}), 400
-        
+
     video_id = data.get('video_id')
     source_str = data.get('source', 'redtube')
     providers_list = data.get('providers', ['streamtape', 'doodstream'])
-    
+
     if not video_id:
         return jsonify({"error": "Missing video_id parameter"}), 400
-        
+
     # Convert source string to enum
     try:
         source = ContentSource(source_str)
     except ValueError:
         return jsonify({"error": f"Invalid source: {source_str}"}), 400
-        
+
     # Convert providers list to enum
     providers = []
     for provider_str in providers_list:
@@ -110,14 +110,14 @@ def import_video():
             providers.append(HostingProvider(provider_str))
         except ValueError:
             return jsonify({"error": f"Invalid provider: {provider_str}"}), 400
-    
+
     # Start import process
     crux = get_crux_manager()
     result = crux.import_video(video_id, source, providers)
-    
+
     if "error" in result:
         return jsonify(result), 400
-        
+
     return jsonify(result)
 
 @api.route('/videos/import-url', methods=['POST'])
@@ -129,16 +129,16 @@ def import_video_by_url():
     - providers: List of hosting providers (default: ["streamtape", "doodstream"])
     """
     data = request.json
-    
+
     if not data:
         return jsonify({"error": "No data provided"}), 400
-        
+
     video_url = data.get('url')
     providers_list = data.get('providers', ['streamtape', 'doodstream'])
-    
+
     if not video_url:
         return jsonify({"error": "Missing url parameter"}), 400
-        
+
     # Convert providers list to enum
     providers = []
     for provider_str in providers_list:
@@ -146,14 +146,14 @@ def import_video_by_url():
             providers.append(HostingProvider(provider_str))
         except ValueError:
             return jsonify({"error": f"Invalid provider: {provider_str}"}), 400
-    
+
     # Start import process
     crux = get_crux_manager()
     result = crux.import_video_by_url(video_url, providers)
-    
+
     if "error" in result:
         return jsonify(result), 400
-        
+
     return jsonify(result)
 
 @api.route('/videos/upload', methods=['POST'])
@@ -169,21 +169,21 @@ def upload_video():
     # Check if file was uploaded
     if 'file' not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
-        
+
     file = request.files['file']
-    
+
     if file.filename == '':
         return jsonify({"error": "No selected file"}), 400
-        
+
     if not allowed_file(file.filename):
         return jsonify({"error": "Invalid file type. Allowed: mp4, avi, mov, mkv, webm"}), 400
-    
+
     # Get form data
     title = request.form.get('title')
     description = request.form.get('description')
     providers_str = request.form.get('providers', 'streamtape,doodstream')
     providers_list = providers_str.split(',')
-    
+
     # Convert providers list to enum
     providers = []
     for provider_str in providers_list:
@@ -191,15 +191,15 @@ def upload_video():
             providers.append(HostingProvider(provider_str))
         except ValueError:
             return jsonify({"error": f"Invalid provider: {provider_str}"}), 400
-    
+
     # Save file temporarily
     filename = secure_filename(file.filename)
     temp_dir = current_app.config.get('UPLOAD_FOLDER', '/tmp')
     os.makedirs(temp_dir, exist_ok=True)
-    
+
     temp_path = os.path.join(temp_dir, f"{uuid.uuid4()}_{filename}")
     file.save(temp_path)
-    
+
     # Upload file
     crux = get_crux_manager()
     result = crux.upload_local_video(
@@ -208,16 +208,16 @@ def upload_video():
         description=description,
         providers=providers
     )
-    
+
     # Clean up temp file
     try:
         os.remove(temp_path)
     except Exception as e:
         logger.warning(f"Failed to clean up temp file {temp_path}: {e}")
-    
+
     if "error" in result:
         return jsonify(result), 400
-        
+
     return jsonify(result)
 
 @api.route('/processing/<job_id>')
@@ -227,10 +227,10 @@ def check_processing_status(job_id):
     """
     crux = get_crux_manager()
     result = crux.check_processing_status(job_id)
-    
+
     if "error" in result:
         return jsonify(result), 404
-        
+
     return jsonify(result)
 
 @api.route('/videos/monetize/<video_id>', methods=['POST'])
@@ -240,10 +240,10 @@ def monetize_video(video_id):
     """
     crux = get_crux_manager()
     success = crux.create_monetized_links(video_id)
-    
+
     if not success:
         return jsonify({"error": "Failed to create monetized links"}), 400
-        
+
     return jsonify({"success": True, "message": "Monetized links created"})
 
 # API Routes for getting credentials requirement status
@@ -267,7 +267,7 @@ def get_credentials_status():
             "ready": bool(os.environ.get('REDTUBE_API_KEY'))
         }
     }
-    
+
     return jsonify(status)
 
 # Categories API
@@ -278,7 +278,7 @@ def get_categories():
     """
     crux = get_crux_manager()
     categories = crux.redtube.get_categories()
-    
+
     return jsonify(categories)
 
 # Tags API
@@ -290,8 +290,8 @@ def get_tags():
     - category: Optional category to filter tags
     """
     category = request.args.get('category')
-    
+
     crux = get_crux_manager()
     tags = crux.redtube.get_tags(category)
-    
+
     return jsonify(tags)

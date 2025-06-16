@@ -1,2 +1,183 @@
+
 {% extends "admin/layout.html" %}
-`
+
+{% block title %}Fetch Videos{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">Fetch Videos from External Sources</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <!-- RedTube Fetcher -->
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6>RedTube API</h6>
+                                </div>
+                                <div class="card-body">
+                                    <form id="redtubeForm">
+                                        <div class="mb-3">
+                                            <label for="redtube_category" class="form-label">Category</label>
+                                            <select class="form-select" id="redtube_category" name="category">
+                                                <option value="">All Categories</option>
+                                                {% for category in categories %}
+                                                <option value="{{ category.slug }}">{{ category.name }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="redtube_search" class="form-label">Search Query</label>
+                                            <input type="text" class="form-control" id="redtube_search" name="search" placeholder="Optional search terms">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="redtube_limit" class="form-label">Number of Videos</label>
+                                            <select class="form-select" id="redtube_limit" name="limit">
+                                                <option value="5">5 videos</option>
+                                                <option value="10" selected>10 videos</option>
+                                                <option value="20">20 videos</option>
+                                                <option value="50">50 videos</option>
+                                            </select>
+                                        </div>
+                                        <button type="button" class="btn btn-primary" onclick="fetchRedTubeVideos()">
+                                            <i class="fas fa-download"></i> Fetch Videos
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- StreamTape Status -->
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6>API Status</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="mb-2">
+                                        <strong>RedTube API:</strong>
+                                        <span class="badge bg-success">Available</span>
+                                    </div>
+                                    <div class="mb-2">
+                                        <strong>StreamTape API:</strong>
+                                        {% if streamtape_api_key %}
+                                            <span class="badge bg-success">Configured</span>
+                                        {% else %}
+                                            <span class="badge bg-warning">Not Configured</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="mb-2">
+                                        <strong>Processing Queue:</strong>
+                                        <span class="badge bg-info" id="queueCount">Loading...</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Results Area -->
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div id="fetchResults" style="display: none;">
+                                <h6>Fetch Results</h6>
+                                <div id="resultsContent"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function fetchRedTubeVideos() {
+    const form = document.getElementById('redtubeForm');
+    const formData = new FormData(form);
+    const params = new URLSearchParams(formData);
+    
+    try {
+        const response = await fetch(`/api/search/videos?${params}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            displayResults(data.results);
+        } else {
+            alert('Error fetching videos: ' + data.message);
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+
+function displayResults(videos) {
+    const resultsDiv = document.getElementById('fetchResults');
+    const contentDiv = document.getElementById('resultsContent');
+    
+    if (videos.length === 0) {
+        contentDiv.innerHTML = '<p>No videos found.</p>';
+    } else {
+        let html = '<div class="row">';
+        videos.forEach(video => {
+            html += `
+                <div class="col-md-4 mb-3">
+                    <div class="card">
+                        <img src="${video.metadata.thumbnail_url}" class="card-img-top" style="height: 200px; object-fit: cover;">
+                        <div class="card-body">
+                            <h6 class="card-title">${video.metadata.title}</h6>
+                            <p class="card-text">Duration: ${Math.floor(video.metadata.duration / 60)}:${(video.metadata.duration % 60).toString().padStart(2, '0')}</p>
+                            <button class="btn btn-sm btn-success" onclick="importVideo('${video.source.source_id}', '${video.source.source_type}')">
+                                Import Video
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        html += '</div>';
+        contentDiv.innerHTML = html;
+    }
+    
+    resultsDiv.style.display = 'block';
+}
+
+async function importVideo(videoId, sourceType) {
+    try {
+        const response = await fetch('/api/import/video', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                video_id: videoId,
+                source_type: sourceType
+            })
+        });
+        
+        const data = await response.json();
+        if (data.success) {
+            alert('Video imported successfully!');
+        } else {
+            alert('Error importing video: ' + data.message);
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+
+// Load queue count on page load
+document.addEventListener('DOMContentLoaded', async function() {
+    try {
+        const response = await fetch('/api/admin/queue/count');
+        const data = await response.json();
+        document.getElementById('queueCount').textContent = data.count || 0;
+    } catch (error) {
+        document.getElementById('queueCount').textContent = 'Error';
+    }
+});
+</script>
+{% endblock %}

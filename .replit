@@ -9,6 +9,7 @@ deploymentTarget = "autoscale"
 run = ["gunicorn", "--bind", "0.0.0.0:5000", "main:app"]
 
 [workflows]
+runButton = "Start VibeStream"
 
 [[workflows.workflow]]
 name = "Project"
@@ -46,6 +47,15 @@ args = "cd frontend"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npm run dev"
+
+[[workflows.workflow]]
+name = "Start VibeStream"
+author = 41297144
+mode = "sequential"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python3 main.py"
 
 [[ports]]
 localPort = 5000
