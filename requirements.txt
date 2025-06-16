@@ -65,3 +65,23 @@ with ZipFile(zip_path, 'w') as zipf:
     zipf.write(guide_path, arcname="implementation.md")
 
 print(zip_path.name)  # Output the filename for user to download
+celery
+email-validator
+fastapi
+flask
+flask-login
+flask-migrate
+flask-sqlalchemy
+flask-wtf
+passlib
+pydantic
+pydantic-settings
+pyjwt
+python-dotenv
+requests
+sqlalchemy
+stripe
+unidecode
+uvicorn
+werkzeug
+wtforms
