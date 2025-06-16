@@ -178,77 +178,104 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 // Settings management
-let settings = {};
+document.addEventListener('DOMContentLoaded', function() {
+    loadSettings();
+
+    // Save settings form
+    const settingsForm = document.getElementById('settings-form');
+    if (settingsForm) {
+        settingsForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            saveSettings();
+        });
+    }
+});
 
 function loadSettings() {
     fetch('/admin/api/settings')
         .then(response => {
             if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
             }
             return response.json();
         })
         .then(data => {
+            console.log('Settings loaded:', data);
+            // Populate form fields
             if (data && typeof data === 'object') {
-                settings = data;
-                updateSettingsUI();
-            } else {
-                console.warn('Invalid settings data received:', data);
-                settings = {};
+                for (const [key, value] of Object.entries(data)) {
+                    const field = document.getElementById(key);
+                    if (field) {
+                        field.value = value || '';
+                    }
+                }
             }
         })
         .catch(error => {
             console.error('Error loading settings:', error);
-            settings = {};
-            // Initialize with default values if loading fails
-            initializeDefaultSettings();
+            showMessage('Error loading settings: ' + error.message, 'error');
         });
 }
 
 function saveSettings() {
-    if (!settings || typeof settings !== 'object') {
-        console.error('Invalid settings object');
-        showNotification('Invalid settings data', 'error');
+    const form = document.getElementById('settings-form');
+    if (!form) {
+        console.error('Settings form not found');
         return;
+    }
+
+    const formData = new FormData(form);
+    const settings = {};
+
+    for (const [key, value] of formData.entries()) {
+        settings[key] = value;
     }
 
     fetch('/admin/api/settings', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest'
         },
         body: JSON.stringify(settings)
     })
     .then(response => {
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
         return response.json();
     })
     .then(data => {
-        if (data && data.success) {
-            showNotification('Settings saved successfully', 'success');
-        } else {
-            showNotification(data.message || 'Error saving settings', 'error');
-        }
+        console.log('Settings saved:', data);
+        showMessage('Settings saved successfully', 'success');
     })
     .catch(error => {
         console.error('Error saving settings:', error);
-        showNotification('Error saving settings', 'error');
+        showMessage('Error saving settings: ' + error.message, 'error');
     });
 }
 
-function initializeDefaultSettings() {
-    settings = {
-        mirrored_api_key: '',
-        redtube_enabled: false,
-        eporner_enabled: true,
-        auto_seo_enabled: true,
-        max_videos_per_batch: 50,
-        processing_delay_seconds: 2
-    };
-    updateSettingsUI();
+function showMessage(message, type) {
+    // Create or update message element
+    let messageEl = document.getElementById('settings-message');
+    if (!messageEl) {
+        messageEl = document.createElement('div');
+        messageEl.id = 'settings-message';
+        messageEl.style.cssText = 'margin: 10px 0; padding: 10px; border-radius: 4px;';
+        const form = document.getElementById('settings-form');
+        if (form) {
+            form.parentNode.insertBefore(messageEl, form);
+        }
+    }
+
+    messageEl.textContent = message;
+    messageEl.className = type === 'success' ? 'alert alert-success' : 'alert alert-danger';
+
+    // Auto-hide after 3 seconds
+    setTimeout(() => {
+        if (messageEl.parentNode) {
+            messageEl.parentNode.removeChild(messageEl);
+        }
+    }, 3000);
 }
 document.addEventListener('DOMContentLoaded', function() {
     loadSettings();

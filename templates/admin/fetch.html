@@ -10,3 +10,110 @@
                             <option value="category">Category Videos</option>
                         </select>
                     </div>
+
+<!-- RedTube Integration -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5>RedTube API Integration</h5>
+                </div>
+                <div class="card-body">
+                    <form id="redtube-form">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label>Category</label>
+                                    <select class="form-control" name="category">
+                                        <option value="">All Categories</option>
+                                        <option value="anal">Anal</option>
+                                        <option value="asian">Asian</option>
+                                        <option value="bbw">BBW</option>
+                                        <option value="big-ass">Big Ass</option>
+                                        <option value="big-tits">Big Tits</option>
+                                        <option value="blonde">Blonde</option>
+                                        <option value="blowjob">Blowjob</option>
+                                        <option value="brunette">Brunette</option>
+                                        <option value="creampie">Creampie</option>
+                                        <option value="cumshot">Cumshot</option>
+                                        <option value="hardcore">Hardcore</option>
+                                        <option value="latina">Latina</option>
+                                        <option value="milf">MILF</option>
+                                        <option value="teen">Teen</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label>Count</label>
+                                    <input type="number" class="form-control" name="count" value="20" min="1" max="50">
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Fetch RedTube Videos</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Complete Processing Pipeline -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5>Complete Processing Pipeline</h5>
+                    <small class="text-muted">Fetch → AI Enhance → Upload to Mirrored.it → Monetize</small>
+                </div>
+                <div class="card-body">
+                    <form id="pipeline-form">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Category</label>
+                                    <select class="form-control" name="category">
+                                        <option value="">All Categories</option>
+                                        <option value="anal">Anal</option>
+                                        <option value="asian">Asian</option>
+                                        <option value="bbw">BBW</option>
+                                        <option value="big-ass">Big Ass</option>
+                                        <option value="big-tits">Big Tits</option>
+                                        <option value="blonde">Blonde</option>
+                                        <option value="blowjob">Blowjob</option>
+                                        <option value="brunette">Brunette</option>
+                                        <option value="creampie">Creampie</option>
+                                        <option value="cumshot">Cumshot</option>
+                                        <option value="hardcore">Hardcore</option>
+                                        <option value="latina">Latina</option>
+                                        <option value="milf">MILF</option>
+                                        <option value="teen">Teen</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Max Videos</label>
+                                    <input type="number" class="form-control" name="max_videos" value="5" min="1" max="20">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>AI Enhancement</label>
+                                    <select class="form-control" name="enhance_metadata">
+                                        <option value="true">Enabled</option>
+                                        <option value="false">Disabled</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-12">
+                                <div class="form-group">
+                                    <label>Tags (comma-separated)</label>
+                                    <input type="text" class="form-control" name="tags" placeholder="e.g., amateur, hardcore">
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success">Run Complete Pipeline</button>
+                        <div class="mt-2">
+                            <small class="text-info">
+                                ⚡ This will fetch videos from RedTube, enhance them with AI, upload to Mirrored.it, and create monetized embeds
+                            </small>
+                        </div>
+                    </form>
+                </div>
+            </div>

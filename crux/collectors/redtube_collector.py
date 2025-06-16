@@ -371,3 +371,329 @@ class RedtubeCollector:
             return int(duration_str)
         except (ValueError, TypeError):
             return 0
+"""
+VibeStream - RedTube Collector
+This module provides functionality to collect content from the RedTube API
+https://api.redtube.com/docs
+"""
+
+import os
+import logging
+import requests
+import time
+from typing import Dict, List, Any, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+class RedTubeCollector:
+    """
+    Collector for RedTube API
+    Documentation: https://api.redtube.com/docs
+    """
+    
+    BASE_URL = "https://api.redtube.com"
+    
+    def __init__(self, config: Optional[Dict[str, Any]] = None):
+        """
+        Initialize the RedTube collector
+        
+        Args:
+            config (dict, optional): Configuration dictionary
+        """
+        self.config = config or {}
+        self.rate_limit_delay = self.config.get('rate_limit_delay', 1.0)
+        self.timeout = self.config.get('timeout', 30)
+        self.user_agent = self.config.get('user_agent', 'VibeStream/1.0')
+        
+        # Set up request headers
+        self.headers = {
+            'User-Agent': self.user_agent,
+            'Accept': 'application/json'
+        }
+        
+        logger.info("RedTube collector initialized")
+    
+    def _make_request(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Make a request to the RedTube API
+        
+        Args:
+            params (dict): Query parameters
+            
+        Returns:
+            dict: API response
+        """
+        try:
+            # Implement rate limiting
+            time.sleep(self.rate_limit_delay)
+            
+            # Add required parameters
+            params['output'] = 'json'
+            
+            # Make the request
+            response = requests.get(
+                self.BASE_URL,
+                params=params,
+                headers=self.headers,
+                timeout=self.timeout
+            )
+            
+            # Check for successful response
+            response.raise_for_status()
+            
+            # Parse JSON response
+            data = response.json()
+            return data
+            
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error making request to RedTube API: {e}")
+            return {"error": str(e), "success": False}
+    
+    def search_videos(
+        self,
+        category: str = None,
+        tags: List[str] = None,
+        page: int = 1,
+        ordering: str = "newest",
+        period: str = "alltime"
+    ) -> Dict[str, Any]:
+        """
+        Search for videos using the RedTube API
+        
+        Args:
+            category (str): Category name
+            tags (list): List of tags
+            page (int): Page number (default: 1)
+            ordering (str): Sort order (default: newest)
+                Options: newest, mostviewed, rating
+            period (str): Time period (default: alltime)
+                Options: today, week, month, alltime
+                
+        Returns:
+            dict: Search results
+        """
+        logger.info(f"Searching RedTube videos - category: {category}, tags: {tags}")
+        
+        # Set up parameters
+        params = {
+            'data': 'redtube.Videos.searchVideos',
+            'page': page,
+            'ordering': ordering,
+            'period': period
+        }
+        
+        if category:
+            params['category'] = category
+            
+        if tags:
+            params['tags[]'] = tags
+        
+        # Make the request
+        data = self._make_request(params)
+        
+        if not data or 'error' in data:
+            logger.error(f"Failed to search videos: {data.get('error', 'Unknown error')}")
+            return {"success": False, "error": data.get('error', 'Unknown error')}
+        
+        # Normalize the results
+        videos = []
+        for video in data.get('videos', []):
+            normalized_video = self._normalize_video_data(video)
+            if normalized_video.get('success'):
+                videos.append(normalized_video)
+        
+        return {
+            "success": True,
+            "videos": videos,
+            "count": len(videos),
+            "page": page,
+            "total": len(videos)  # RedTube doesn't provide total count
+        }
+    
+    def get_video_details(self, video_id: str) -> Dict[str, Any]:
+        """
+        Get details for a specific video
+        
+        Args:
+            video_id (str): Video ID
+                
+        Returns:
+            dict: Video details
+        """
+        logger.info(f"Getting RedTube video details for ID: {video_id}")
+        
+        # Set up parameters
+        params = {
+            'data': 'redtube.Videos.getVideoById',
+            'video_id': video_id
+        }
+        
+        # Make the request
+        data = self._make_request(params)
+        
+        if not data or 'error' in data:
+            logger.error(f"Failed to get video details: {data.get('error', 'Unknown error')}")
+            return {"success": False, "error": data.get('error', 'Unknown error')}
+        
+        # Get the video object
+        video = data.get('video', {})
+        return self._normalize_video_data(video)
+    
+    def get_categories(self) -> Dict[str, Any]:
+        """
+        Get available categories
+                
+        Returns:
+            dict: Available categories
+        """
+        logger.info("Getting RedTube categories")
+        
+        # Set up parameters
+        params = {
+            'data': 'redtube.Categories.getCategoriesList'
+        }
+        
+        # Make the request
+        data = self._make_request(params)
+        
+        if not data or 'error' in data:
+            logger.error(f"Failed to get categories: {data.get('error', 'Unknown error')}")
+            return {"success": False, "error": data.get('error', 'Unknown error')}
+        
+        return {
+            "success": True,
+            "categories": data.get('categories', [])
+        }
+    
+    def get_tags(self) -> Dict[str, Any]:
+        """
+        Get popular tags
+                
+        Returns:
+            dict: Available tags
+        """
+        logger.info("Getting RedTube tags")
+        
+        # Set up parameters
+        params = {
+            'data': 'redtube.Tags.getTagList'
+        }
+        
+        # Make the request
+        data = self._make_request(params)
+        
+        if not data or 'error' in data:
+            logger.error(f"Failed to get tags: {data.get('error', 'Unknown error')}")
+            return {"success": False, "error": data.get('error', 'Unknown error')}
+        
+        return {
+            "success": True,
+            "tags": data.get('tags', [])
+        }
+    
+    def _normalize_video_data(self, video_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Normalize video data to a standard format used by VibeStream
+        
+        Args:
+            video_data (dict): Raw video data from RedTube API
+            
+        Returns:
+            dict: Normalized video data
+        """
+        if not video_data:
+            return {"success": False, "error": "Invalid video data format"}
+        
+        # Extract tags
+        tags = []
+        if 'tags' in video_data:
+            for tag in video_data['tags']:
+                if isinstance(tag, dict) and 'tag_name' in tag:
+                    tags.append(tag['tag_name'])
+                elif isinstance(tag, str):
+                    tags.append(tag)
+        
+        # Normalize the data
+        normalized = {
+            "id": str(video_data.get('video_id', '')),
+            "source": "redtube",
+            "title": video_data.get('title', ''),
+            "description": video_data.get('title', ''),  # RedTube doesn't provide separate descriptions
+            "duration": int(video_data.get('duration', 0)),
+            "views": int(video_data.get('views', 0)),
+            "likes": int(video_data.get('rating', 0) * 100),  # Convert rating to likes (approximate)
+            "uploaded_at": video_data.get('publish_date', ''),
+            "thumbnail_url": video_data.get('thumb', ''),
+            "video_url": video_data.get('url', ''),
+            "embed_url": video_data.get('embed', {}).get('code', ''),
+            "tags": tags,
+            "categories": [video_data.get('category', '')] if video_data.get('category') else [],
+            "success": True,
+            "raw_data": video_data  # Store the original data for reference
+        }
+        
+        return normalized
+    
+    def get_trending_videos(
+        self,
+        page: int = 1,
+        ordering: str = "mostviewed",
+        period: str = "week"
+    ) -> Dict[str, Any]:
+        """
+        Get trending videos
+        
+        Args:
+            page (int): Page number (default: 1)
+            ordering (str): Sort order (default: mostviewed)
+            period (str): Time period (default: week)
+                
+        Returns:
+            dict: Trending videos
+        """
+        logger.info(f"Getting trending RedTube videos - ordering: {ordering}, period: {period}")
+        
+        # Set up parameters
+        params = {
+            'data': 'redtube.Videos.searchVideos',
+            'page': page,
+            'ordering': ordering,
+            'period': period
+        }
+        
+        # Make the request
+        data = self._make_request(params)
+        
+        if not data or 'error' in data:
+            logger.error(f"Failed to get trending videos: {data.get('error', 'Unknown error')}")
+            return {"success": False, "error": data.get('error', 'Unknown error')}
+        
+        # Normalize the results
+        videos = []
+        for video in data.get('videos', []):
+            normalized_video = self._normalize_video_data(video)
+            if normalized_video.get('success'):
+                videos.append(normalized_video)
+        
+        return {
+            "success": True,
+            "videos": videos,
+            "count": len(videos),
+            "page": page,
+            "ordering": ordering,
+            "period": period
+        }
+
+
+# Factory function to create a RedTube collector
+def create_redtube_collector(config: Optional[Dict[str, Any]] = None) -> RedTubeCollector:
+    """
+    Create a RedTube collector instance
+    
+    Args:
+        config (dict, optional): Configuration dictionary
+        
+    Returns:
+        RedTubeCollector: Collector instance
+    """
+    return RedTubeCollector(config)
