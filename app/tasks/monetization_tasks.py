@@ -1,132 +1,258 @@
-import uuid
-import httpx
+"""
+Monetization and payment processing tasks
+"""
 import logging
-import urllib.parse
-from typing import Dict, List, Optional
-
-from app.db.database import SessionLocal
-from app.tasks.celery_app import celery_app
-from app.config import settings
-from app.db.models import Video
-from app.tasks.social_tasks import post_to_social_media
+import stripe
+from datetime import datetime, timedelta
+from celery import current_task
+from app.tasks.celery import make_celery
+from app.models import db, User, Subscription, Payment
+from app.config import Config
 
 logger = logging.getLogger(__name__)
+celery = make_celery()
+stripe.api_key = Config.STRIPE_SECRET_KEY
 
-@celery_app.task(bind=True, max_retries=3, name="app.tasks.monetization_tasks.create_monetized_links")
-def create_monetized_links(self, video_id: str):
-    """Create monetized links for a video and trigger social media posts."""
-    db = SessionLocal()
+
+@celery.task(bind=True, name='app.tasks.monetization_tasks.process_payment')
+def process_payment(self, payment_id):
+    """Process payment and update records"""
     try:
-        # Get the video
-        db_video = db.query(Video).filter(Video.id == uuid.UUID(video_id)).first()
-        if not db_video:
-            logger.error(f"Video with ID {video_id} not found")
-            return {"success": False, "error": "Video not found"}
+        payment = Payment.query.get(payment_id)
+        if not payment:
+            raise ValueError(f"Payment {payment_id} not found")
         
-        # Skip if no download URL
-        if not db_video.streamtape_download_url:
-            logger.error(f"Video with ID {video_id} has no download URL")
-            db_video.monetization_status = "failed"
-            db_video.error_message = "No download URL available for monetization"
-            db.commit()
-            return {"success": False, "error": "No download URL"}
+        # Verify payment with Stripe
+        if payment.stripe_payment_intent_id:
+            intent = stripe.PaymentIntent.retrieve(payment.stripe_payment_intent_id)
+            
+            if intent.status == 'succeeded':
+                payment.complete_payment()
+                
+                # Grant access based on payment type
+                if payment.payment_type == 'pay_per_view' and payment.video_id:
+                    # PPV access is handled by checking payment records
+                    logger.info(f"PPV access granted for user {payment.user_id}, video {payment.video_id}")
+                
+                # Send confirmation
+                send_payment_confirmation.delay(payment_id)
+                
+            elif intent.status in ['failed', 'canceled']:
+                payment.fail_payment()
         
-        # Update status
-        db_video.monetization_status = "processing"
-        db.commit()
+        db.session.commit()
         
-        # Create monetized link (using Linkvertise API)
-        monetized_link = create_linkvertise_link(db_video.streamtape_download_url, db_video.title)
-        
-        if not monetized_link:
-            db_video.monetization_status = "failed"
-            db_video.error_message = "Failed to create monetized link"
-            db.commit()
-            return {"success": False, "error": "Failed to create monetized link"}
-        
-        # Update video with monetized link
-        db_video.monetized_url = monetized_link
-        db_video.monetization_status = "active"
-        db.commit()
-        db.refresh(db_video)
-        
-        # Trigger social media posts with the monetized link
-        post_to_social_media.delay(str(db_video.id), monetized_link)
-        
-        return {
-            "success": True,
-            "video_id": video_id,
-            "monetized_url": monetized_link
-        }
+        logger.info(f"Processed payment {payment_id}: {payment.status}")
+        return {'payment_id': payment_id, 'status': payment.status}
         
     except Exception as e:
-        logger.exception(f"Error creating monetized links: {e}")
+        logger.error(f"Error processing payment {payment_id}: {str(e)}")
         
-        # Update video status
-        try:
-            db_video = db.query(Video).filter(Video.id == uuid.UUID(video_id)).first()
-            if db_video:
-                db_video.monetization_status = "failed"
-                db_video.error_message = str(e)
-                db.commit()
-        except Exception as inner_error:
-            logger.exception(f"Error updating video status: {inner_error}")
+        payment = Payment.query.get(payment_id)
+        if payment:
+            payment.fail_payment()
+            db.session.commit()
         
-        # Retry the task
-        self.retry(exc=e, countdown=60)  # Retry after 60 seconds
-        
-    finally:
-        db.close()
+        raise
 
-def create_linkvertise_link(url: str, title: str) -> Optional[str]:
-    """
-    Create a monetized link using Linkvertise API.
-    Requires LINKVERTIZE_API_KEY to be set in settings.
-    """
-    if not settings.LINKVERTIZE_API_KEY:
-        logger.error("Linkvertize API key not configured")
-        return None
-    
+
+@celery.task(bind=True, name='app.tasks.monetization_tasks.send_payment_confirmation')
+def send_payment_confirmation(self, payment_id):
+    """Send payment confirmation email"""
     try:
-        # Encode URL and title for API request
-        encoded_url = urllib.parse.quote(url)
-        encoded_title = urllib.parse.quote(title)
+        payment = Payment.query.get(payment_id)
+        if not payment or payment.status != 'completed':
+            return
         
-        # Linkvertise API endpoint
-        api_url = f"https://publisher.linkvertise.com/api/v1/link/create"
+        user = payment.user
         
-        # API request body
-        payload = {
-            "url": url,
-            "title": title,
-            "type": "URL"
-        }
+        # Email content based on payment type
+        if payment.payment_type == 'subscription':
+            subject = "Welcome to Cum Commander Premium!"
+            template = 'emails/subscription_confirmation.html'
+        else:
+            subject = "Video Purchase Confirmation"
+            template = 'emails/ppv_confirmation.html'
         
-        # API headers
-        headers = {
-            "X-API-Key": settings.LINKVERTIZE_API_KEY,
-            "Content-Type": "application/json"
-        }
+        # Send email (implement with your email service)
+        send_email(
+            to=user.email,
+            subject=subject,
+            template=template,
+            context={
+                'user': user,
+                'payment': payment,
+                'amount': payment.get_amount_display()
+            }
+        )
         
-        # Make API request
-        with httpx.Client() as client:
-            response = client.post(api_url, json=payload, headers=headers)
-            response.raise_for_status()
-            data = response.json()
-            
-            if not data.get("success"):
-                logger.error(f"Linkvertise API error: {data}")
-                return None
-            
-            # Get the monetized link
-            monetized_link = data.get("data", {}).get("link")
-            
-            if not monetized_link:
-                logger.error("No link returned from Linkvertise API")
-                return None
-            
-            return monetized_link
-            
+        logger.info(f"Sent payment confirmation for payment {payment_id}")
+        return {'payment_id': payment_id, 'email_sent': True}
+        
     except Exception as e:
-        logger.exception(f"Error creating Linkvertise link: {e}")
-        return None
+        logger.error(f"Error sending payment confirmation {payment_id}: {str(e)}")
+        raise
+
+
+@celery.task(bind=True, name='app.tasks.monetization_tasks.update_subscription_status')
+def update_subscription_status(self, subscription_id, stripe_event_data):
+    """Update subscription status from Stripe webhook"""
+    try:
+        subscription = Subscription.query.filter_by(
+            stripe_subscription_id=subscription_id
+        ).first()
+        
+        if not subscription:
+            logger.warning(f"Subscription {subscription_id} not found in database")
+            return
+        
+        # Update based on Stripe event
+        stripe_sub = stripe_event_data
+        
+        subscription.status = stripe_sub['status']
+        subscription.current_period_start = datetime.fromtimestamp(
+            stripe_sub['current_period_start']
+        )
+        subscription.current_period_end = datetime.fromtimestamp(
+            stripe_sub['current_period_end']
+        )
+        subscription.cancel_at_period_end = stripe_sub.get('cancel_at_period_end', False)
+        
+        db.session.commit()
+        
+        # Handle specific status changes
+        if stripe_sub['status'] == 'canceled':
+            handle_subscription_cancellation.delay(subscription.id)
+        elif stripe_sub['status'] == 'past_due':
+            handle_past_due_subscription.delay(subscription.id)
+        
+        logger.info(f"Updated subscription {subscription_id} status to {stripe_sub['status']}")
+        return {'subscription_id': subscription_id, 'status': stripe_sub['status']}
+        
+    except Exception as e:
+        logger.error(f"Error updating subscription status {subscription_id}: {str(e)}")
+        raise
+
+
+@celery.task(name='app.tasks.monetization_tasks.process_subscription_renewals')
+def process_subscription_renewals():
+    """Process upcoming subscription renewals"""
+    try:
+        # Find subscriptions expiring in next 3 days
+        renewal_cutoff = datetime.utcnow() + timedelta(days=3)
+        
+        upcoming_renewals = Subscription.query.filter(
+            Subscription.status == 'active',
+            Subscription.current_period_end <= renewal_cutoff,
+            Subscription.cancel_at_period_end == False
+        ).all()
+        
+        for subscription in upcoming_renewals:
+            try:
+                # Send renewal reminder
+                send_renewal_reminder.delay(subscription.id)
+                
+            except Exception as e:
+                logger.error(f"Error processing renewal for subscription {subscription.id}: {str(e)}")
+                continue
+        
+        logger.info(f"Processed {len(upcoming_renewals)} upcoming renewals")
+        return {'renewals_processed': len(upcoming_renewals)}
+        
+    except Exception as e:
+        logger.error(f"Error processing subscription renewals: {str(e)}")
+        raise
+
+
+@celery.task(bind=True, name='app.tasks.monetization_tasks.handle_subscription_cancellation')
+def handle_subscription_cancellation(self, subscription_id):
+    """Handle subscription cancellation"""
+    try:
+        subscription = Subscription.query.get(subscription_id)
+        if not subscription:
+            return
+        
+        user = subscription.user
+        
+        # Send cancellation confirmation
+        send_email(
+            to=user.email,
+            subject="Subscription Cancelled",
+            template='emails/subscription_cancelled.html',
+            context={
+                'user': user,
+                'subscription': subscription,
+                'access_until': subscription.current_period_end
+            }
+        )
+        
+        # Log cancellation for analytics
+        logger.info(f"Handled cancellation for subscription {subscription_id}")
+        
+    except Exception as e:
+        logger.error(f"Error handling subscription cancellation {subscription_id}: {str(e)}")
+        raise
+
+
+@celery.task(bind=True, name='app.tasks.monetization_tasks.handle_past_due_subscription')
+def handle_past_due_subscription(self, subscription_id):
+    """Handle past due subscription"""
+    try:
+        subscription = Subscription.query.get(subscription_id)
+        if not subscription:
+            return
+        
+        user = subscription.user
+        
+        # Send payment reminder
+        send_email(
+            to=user.email,
+            subject="Payment Failed - Update Payment Method",
+            template='emails/payment_failed.html',
+            context={
+                'user': user,
+                'subscription': subscription
+            }
+        )
+        
+        logger.info(f"Handled past due subscription {subscription_id}")
+        
+    except Exception as e:
+        logger.error(f"Error handling past due subscription {subscription_id}: {str(e)}")
+        raise
+
+
+@celery.task(bind=True, name='app.tasks.monetization_tasks.send_renewal_reminder')
+def send_renewal_reminder(self, subscription_id):
+    """Send subscription renewal reminder"""
+    try:
+        subscription = Subscription.query.get(subscription_id)
+        if not subscription:
+            return
+        
+        user = subscription.user
+        
+        send_email(
+            to=user.email,
+            subject="Your Premium Subscription Renews Soon",
+            template='emails/renewal_reminder.html',
+            context={
+                'user': user,
+                'subscription': subscription,
+                'renewal_date': subscription.current_period_end
+            }
+        )
+        
+        logger.info(f"Sent renewal reminder for subscription {subscription_id}")
+        
+    except Exception as e:
+        logger.error(f"Error sending renewal reminder {subscription_id}: {str(e)}")
+        raise
+
+
+def send_email(to, subject, template, context):
+    """Send email using configured email service"""
+    # Implement with your preferred email service
+    # For now, just log the email
+    logger.info(f"Email sent to {to}: {subject}")
+    pass

@@ -1,11 +1,11 @@
 """
-WSGI entry point for the VibeStream application.
-This file is loaded by gunicorn in the Start application workflow.
+WSGI entry point for Cum Commander
 """
-from main import app as application
+import os
+from app import create_app
 
-# This file is needed for gunicorn to find the application
-# The variable name "application" is required by gunicorn's convention
+# Create application instance
+app = create_app(os.environ.get('FLASK_ENV', 'production'))
 
 if __name__ == "__main__":
-    application.run()
+    app.run(host='0.0.0.0', port=5000)

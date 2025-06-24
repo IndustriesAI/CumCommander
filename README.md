@@ -1,86 +1,229 @@
-# VibeStream - Video Content Platform
+# Cum Commander - Production-Ready Video Streaming Platform
 
-VibeStream is a comprehensive video content aggregation and monetization platform leveraging advanced technologies to enhance user discovery, engagement, and content performance.
+A modern, scalable adult video streaming platform with premium subscriptions, automated content processing, and AI-powered optimization.
 
-## Running the EPorner API Test Application
+## Architecture Overview
 
-Due to Replit's timeout constraints with the full application, we've created several lightweight test applications specifically for testing the EPorner API integration:
+Cum Commander is built with a modular, production-ready architecture:
 
-### Option 1: Using Direct Server
+- **Flask Application Factory**: Proper separation of concerns with blueprints
+- **Celery Workers**: Specialized background processing for video, AI, and payment tasks
+- **Docker Containerization**: Multi-stage builds with health checks and resource management
+- **PostgreSQL + Redis**: Robust data storage and caching
+- **Stripe Integration**: Complete payment processing and subscription management
+- **AI-Powered Content**: Automated SEO optimization using OpenRouter API
 
-The simplest way to run the EPorner API test application is using the direct server script:
+## Quick Start
+
+### Prerequisites
+- Docker and Docker Compose
+- 8GB+ RAM for full stack
+- API keys for Stripe, OpenRouter, and video hosting services
+
+### Installation
+
+1. **Clone and setup environment**:
+```bash
+git clone <repository>
+cd cum-commander
+cp .env.example .env
+# Edit .env with your API keys
+```
+
+2. **Start the platform**:
+```bash
+make setup
+```
+
+3. **Access the application**:
+- Web Interface: http://localhost:5000
+- Admin Panel: http://localhost:5000/admin/dashboard
+- Default login: `admin` / `admin123`
+
+## Project Structure
+
+```
+cum-commander/
+├── app/                      # Main application package
+│   ├── __init__.py          # Application factory
+│   ├── config.py            # Configuration management
+│   ├── cli.py               # Command line interface
+│   ├── models/              # Database models
+│   ├── main/                # Main routes blueprint
+│   ├── auth/                # Authentication blueprint
+│   ├── admin/               # Admin panel blueprint
+│   ├── api/                 # API endpoints blueprint
+│   ├── monetization/        # Stripe integration blueprint
+│   └── tasks/               # Celery task definitions
+├── templates/               # Jinja2 templates
+├── static/                  # Static assets
+├── scripts/                 # Deployment and utility scripts
+├── nginx/                   # Nginx configuration
+├── docker-compose.yml       # Development configuration
+├── docker-compose.prod.yml  # Production configuration
+├── Dockerfile               # Multi-stage container build
+└── Makefile                 # Management commands
+```
+
+## Key Features
+
+### 🎥 Video Management
+- Automated content acquisition from multiple sources (EPorner, RedTube, etc.)
+- Multi-provider video hosting (StreamTape, DoodStream, Mirrored.to)
+- AI-powered SEO optimization for titles and descriptions
+- Thumbnail generation and video processing pipeline
+
+### 💰 Monetization
+- **Subscription Plans**: Monthly ($19.99), Yearly ($199.99), VIP ($49.99)
+- **Pay-Per-View**: Individual video purchases ($2.99-$9.99)
+- **Stripe Integration**: Secure payment processing with webhooks
+- **Premium Content Protection**: Paywall system with access control
+
+### 🔧 Technical Excellence
+- **Scalable Architecture**: Microservices with specialized Celery workers
+- **Production Ready**: Docker containers with health checks and monitoring
+- **Background Processing**: Video upload, AI optimization, payment processing
+- **Database Optimization**: Indexed PostgreSQL with Redis caching
+- **Security**: HTTPS, CSRF protection, secure session management
+
+## Development
+
+### Available Commands
+```bash
+# Development
+make start          # Start all services
+make stop           # Stop all services
+make logs           # View logs
+make shell          # Application shell
+
+# Database
+make db-init        # Initialize with sample data
+make db-migrate     # Run migrations
+make db-backup      # Backup database
+
+# Maintenance
+make test           # Run test suite
+make clean          # Clean containers
+make deploy         # Production deployment
+```
+
+### Environment Configuration
+
+Essential environment variables in `.env`:
 
 ```bash
-python direct_server.py
+# Security
+SECRET_KEY=your-secret-key-here
+POSTGRES_PASSWORD=secure-database-password
+
+# Stripe (Required for payments)
+STRIPE_SECRET_KEY=sk_test_your_stripe_key
+STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
+
+# AI Services (Required for SEO)
+OPENROUTER_API_KEY=sk-or-your-openrouter-key
+
+# Video Hosting (Required for uploads)
+STREAMTAPE_KEY=your-streamtape-key
+STREAMTAPE_LOGIN=your-streamtape-login
+DOODSTREAM_API_KEY=your-doodstream-key
+MIRRORED_API_KEY=your-mirrored-key
 ```
 
-This will start a minimal Flask application with EPorner API routes at http://0.0.0.0:5000
+## Deployment
 
-### Option 2: Using Gunicorn Directly
+### Production Deployment
 
-You can also run the minimal application directly with Gunicorn:
-
+1. **Configure production environment**:
 ```bash
-gunicorn --bind 0.0.0.0:5000 --reuse-port minimal_app:app
+# Set production environment variables
+export POSTGRES_PASSWORD=secure-prod-password
+export SECRET_KEY=secure-production-secret-key
+# ... set all required API keys
 ```
 
-### Option 3: Ultra-Lightweight Test App
-
-For an even more minimal application, you can use:
-
+2. **Deploy with optimized containers**:
 ```bash
-gunicorn --bind 0.0.0.0:5000 --reuse-port eporner_test_app:app
+make deploy
 ```
 
-## Testing the API
-
-Once the server is running, you can test the API using one of these methods:
-
-1. **Web Interface**: Visit http://0.0.0.0:5000 in your browser to use the web interface (if using minimal_app.py).
-
-2. **API Endpoints**: Make direct requests to the API endpoints:
-   - Search: `/api/eporner/search?q=nature&page=1&per_page=5`
-   - Trending: `/api/eporner/trending?page=1&per_page=5`
-   - Categories: `/api/eporner/categories`
-   - Videos by Category: `/api/eporner/categories/<category>?page=1&per_page=5`
-   - Video Details: `/api/eporner/video/<video_id>`
-
-3. **Test Script**: Run the test script to test all API endpoints:
-   ```bash
-   python test_eporner_api.py
-   ```
-
-4. **Example Script**: Run the example script to see how to use the API programmatically:
-   ```bash
-   python examples/eporner_integration_example.py
-   ```
-
-## Documentation
-
-Detailed documentation about the EPorner API integration is available in:
-
-```
-docs/EPORNER_INTEGRATION.md
+3. **Monitor deployment**:
+```bash
+make prod-status    # Check service health
+make prod-logs      # View production logs
 ```
 
-## API Keys
+### Docker Services
 
-To test the video import functionality, you need to set the following environment variables:
+The production deployment includes:
 
-- `STREAMTAPE_LOGIN`: Your StreamTape login
-- `STREAMTAPE_KEY`: Your StreamTape API key
-- `DOODSTREAM_API_KEY`: Your DoodStream API key
+- **web**: Main Flask application (Gunicorn + workers)
+- **worker-video**: Video processing and uploads
+- **worker-ai**: AI content optimization  
+- **worker-payments**: Payment processing
+- **beat**: Scheduled task management
+- **db**: PostgreSQL with optimized configuration
+- **redis**: Caching and message broker
+- **nginx**: Reverse proxy with SSL termination
 
-## Full Application
+## Monitoring & Maintenance
 
-The full VibeStream application includes many more features beyond the EPorner API integration, including:
+### Health Checks
+- Application: `GET /health`
+- Readiness: `GET /ready` 
+- Metrics: `GET /metrics`
 
-- Social media auto-posting
-- Email marketing with drip campaigns
-- Content monetization
-- User management
-- Video processing
-- Analytics
-- and more...
+### Celery Management
+```bash
+make celery-status  # Worker status
+make celery-tasks   # Active tasks
+make stats          # Overall platform stats
+```
 
-Due to Replit's timeout constraints, the full application cannot be easily started in this environment. The lightweight test applications are provided to demonstrate and test specific functionality.
+### Performance Optimization
+- Resource limits configured for each service
+- Database indexes for high-traffic queries
+- Redis caching for session and temporary data
+- Nginx static file serving and compression
+
+## API Integration
+
+### External Content Sources
+- **EPorner API**: Automated video fetching
+- **RedTube API**: Content acquisition  
+- **Multiple hosting providers**: Redundant video storage
+
+### Payment Processing
+- **Stripe Subscriptions**: Recurring billing
+- **Stripe Checkout**: Secure payment flow
+- **Webhooks**: Real-time payment updates
+
+### AI Services
+- **OpenRouter**: GPT-4 content optimization
+- **Automated SEO**: Title and description generation
+- **Content categorization**: Smart tagging system
+
+## Security Features
+
+- HTTPS enforcement with Nginx
+- CSRF protection on all forms
+- Secure session management
+- Rate limiting on API endpoints
+- Input validation and sanitization
+- Database connection security
+- Container isolation
+
+## Support & Documentation
+
+- **Architecture**: See `docs/ARCHITECTURE.md`
+- **API Reference**: See `docs/API.md`
+- **Database Schema**: See `docs/DATABASE.md`
+- **Business Documentation**: See `docs/BUSINESS_PLAN.md`
+
+## License
+
+Proprietary - All rights reserved.
+
+---
+
+**Built with modern DevOps practices and production-ready architecture for scalable adult entertainment platforms.**

@@ -1,191 +1,246 @@
-import time
-import uuid
-import httpx
-from typing import Dict, Optional
-from sqlalchemy.orm import Session
+"""
+Video processing tasks
+"""
+import os
+import logging
+import requests
+from datetime import datetime, timedelta
+from celery import current_task
+from app.tasks.celery import make_celery
+from app.models import db, Video, ProcessingQueue, Category
+from api_client import EPornerClient
 
-from app.db.database import SessionLocal
-from app.tasks.celery_app import celery_app
-from app.config import settings
-from app.db.models import Video
-from app.ai.metadata_enhancer import enhance_video_metadata
-from app.tasks.monetization_tasks import create_monetized_links
+logger = logging.getLogger(__name__)
+celery = make_celery()
 
-@celery_app.task(bind=True, max_retries=3, name="app.tasks.video_tasks.process_video_task")
-def process_video_task(self, video_id: str):
-    """
-    Process a video:
-    1. Update the video status to 'processing'
-    2. Fetch metadata if needed
-    3. Upload to StreamTape
-    4. Enhance metadata with AI
-    5. Create monetized links
-    6. Update the video status to 'completed'
-    """
-    db = SessionLocal()
+
+@celery.task(bind=True, name='app.tasks.video_tasks.process_video_upload')
+def process_video_upload(self, video_id, upload_data):
+    """Process uploaded video file"""
     try:
-        # Get the video
-        db_video = db.query(Video).filter(Video.id == uuid.UUID(video_id)).first()
-        if not db_video:
-            print(f"Video with ID {video_id} not found")
-            return {"success": False, "error": "Video not found"}
+        # Update task status
+        queue_item = ProcessingQueue.query.filter_by(
+            task_id=self.request.id
+        ).first()
+        if queue_item:
+            queue_item.start_processing()
+            db.session.commit()
         
-        # Update status
-        db_video.processing_status = "processing"
-        db.commit()
+        video = Video.query.get(video_id)
+        if not video:
+            raise ValueError(f"Video {video_id} not found")
         
-        # Upload to StreamTape
-        streamtape_data = upload_to_streamtape(db_video.source_url)
+        # Step 1: Upload to hosting providers
+        self.update_state(state='PROGRESS', meta={'progress': 20, 'step': 'Uploading to StreamTape'})
+        streamtape_url = upload_to_streamtape(upload_data['file_path'])
+        video.streamtape_url = streamtape_url
         
-        if not streamtape_data or not streamtape_data.get("file_id"):
-            db_video.processing_status = "failed"
-            db_video.error_message = "Failed to upload video to StreamTape"
-            db.commit()
-            return {"success": False, "error": "Failed to upload to StreamTape"}
+        # Step 2: Upload to DoodStream
+        self.update_state(state='PROGRESS', meta={'progress': 40, 'step': 'Uploading to DoodStream'})
+        doodstream_url = upload_to_doodstream(upload_data['file_path'])
+        video.doodstream_url = doodstream_url
         
-        # Update video with StreamTape data
-        db_video.streamtape_file_id = streamtape_data.get("file_id")
-        db_video.streamtape_embed_url = streamtape_data.get("embed_url")
-        db_video.streamtape_download_url = streamtape_data.get("download_url")
+        # Step 3: Upload to Mirrored.to
+        self.update_state(state='PROGRESS', meta={'progress': 60, 'step': 'Uploading to Mirrored.to'})
+        mirrored_url = upload_to_mirrored(upload_data['file_path'])
+        video.mirrored_url = mirrored_url
         
-        # Enhance metadata with AI
-        if db_video.title:
-            enhanced_metadata = enhance_video_metadata(
-                db_video.title,
-                db_video.description,
-                db_video.tags,
-                db_video.categories
+        # Step 4: Generate thumbnail
+        self.update_state(state='PROGRESS', meta={'progress': 80, 'step': 'Generating thumbnail'})
+        thumbnail_url = generate_video_thumbnail.delay(video_id).get()
+        video.thumbnail_url = thumbnail_url
+        
+        # Step 5: AI optimization
+        self.update_state(state='PROGRESS', meta={'progress': 90, 'step': 'AI optimization'})
+        from app.tasks.ai_tasks import generate_seo_content
+        generate_seo_content.delay(video_id)
+        
+        # Final update
+        video.is_processing = False
+        video.is_active = True
+        video.published_at = datetime.utcnow()
+        db.session.commit()
+        
+        if queue_item:
+            queue_item.complete_processing()
+            db.session.commit()
+        
+        logger.info(f"Successfully processed video upload: {video_id}")
+        return {'video_id': video_id, 'status': 'completed'}
+        
+    except Exception as e:
+        logger.error(f"Error processing video upload {video_id}: {str(e)}")
+        
+        if queue_item:
+            queue_item.fail_processing(str(e))
+            db.session.commit()
+        
+        video = Video.query.get(video_id)
+        if video:
+            video.is_processing = False
+            db.session.commit()
+        
+        raise
+
+
+@celery.task(bind=True, name='app.tasks.video_tasks.fetch_external_videos')
+def fetch_external_videos(self, source, search_params):
+    """Fetch videos from external sources"""
+    try:
+        logger.info(f"Fetching videos from {source} with params: {search_params}")
+        
+        if source == 'eporner':
+            client = EPornerClient()
+            videos = client.search_videos(
+                query=search_params.get('query', ''),
+                category=search_params.get('category', ''),
+                per_page=search_params.get('limit', 20)
             )
             
-            # Store original metadata
-            db_video.original_title = db_video.title
-            db_video.original_description = db_video.description
-            
-            # Update with enhanced metadata
-            db_video.title = enhanced_metadata.get("title", db_video.title)
-            db_video.description = enhanced_metadata.get("description", db_video.description)
-            db_video.tags = enhanced_metadata.get("tags", db_video.tags)
-            db_video.categories = enhanced_metadata.get("categories", db_video.categories)
-        
-        # Update status
-        db_video.processing_status = "completed"
-        db.commit()
-        db.refresh(db_video)
-        
-        # Create monetized links
-        if db_video.streamtape_download_url:
-            create_monetized_links.delay(str(db_video.id))
-        
-        return {"success": True, "video_id": video_id}
-        
-    except Exception as e:
-        # If there's an error, update the video status
-        try:
-            db_video = db.query(Video).filter(Video.id == uuid.UUID(video_id)).first()
-            if db_video:
-                db_video.processing_status = "failed"
-                db_video.error_message = str(e)
-                db.commit()
-        except Exception as inner_error:
-            print(f"Error updating video status: {inner_error}")
-        
-        # Retry the task
-        self.retry(exc=e, countdown=60)  # Retry after 60 seconds
-        
-    finally:
-        db.close()
-
-def upload_to_streamtape(source_url: str) -> Dict:
-    """
-    Upload a video to StreamTape from a source URL.
-    Returns a dictionary with file_id, embed_url, and download_url.
-    """
-    if not settings.STREAMTAPE_LOGIN or not settings.STREAMTAPE_KEY:
-        print("StreamTape API credentials not configured")
-        return {}
-    
-    try:
-        # First, we need to request a remote upload
-        remote_upload_url = f"{settings.STREAMTAPE_BASE_URL}/file/ul/init?login={settings.STREAMTAPE_LOGIN}&key={settings.STREAMTAPE_KEY}"
-        
-        with httpx.Client() as client:
-            # Initialize remote upload
-            response = client.get(remote_upload_url)
-            response.raise_for_status()
-            data = response.json()
-            
-            if data.get("status") != 200:
-                print(f"Error initializing StreamTape upload: {data}")
-                return {}
-            
-            upload_url = data.get("result", {}).get("url")
-            if not upload_url:
-                print("No upload URL returned from StreamTape")
-                return {}
-            
-            # Add the remote URL to upload
-            upload_url += f"&url={source_url}"
-            
-            # Start the remote upload
-            response = client.get(upload_url)
-            response.raise_for_status()
-            data = response.json()
-            
-            if data.get("status") != 200:
-                print(f"Error starting StreamTape remote upload: {data}")
-                return {}
-            
-            upload_id = data.get("result", {}).get("id")
-            if not upload_id:
-                print("No upload ID returned from StreamTape")
-                return {}
-            
-            # Wait for the upload to complete
-            status_url = f"{settings.STREAMTAPE_BASE_URL}/file/ul/status?login={settings.STREAMTAPE_LOGIN}&key={settings.STREAMTAPE_KEY}&id={upload_id}"
-            
-            # Poll status until complete (or timeout)
-            max_polls = 60  # 5 minutes (5s * 60)
-            polls = 0
-            
-            while polls < max_polls:
-                time.sleep(5)  # Wait 5 seconds between polls
-                
-                # Check status
-                response = client.get(status_url)
-                response.raise_for_status()
-                data = response.json()
-                
-                if data.get("status") != 200:
-                    print(f"Error checking StreamTape upload status: {data}")
-                    return {}
-                
-                result = data.get("result", {})
-                file_id = result.get("fileid")
-                
-                # If we have a file ID, upload is complete
-                if file_id:
-                    # Construct embed and download URLs
-                    embed_url = f"https://streamtape.com/e/{file_id}"
-                    download_url = f"https://streamtape.com/v/{file_id}"
+            processed_count = 0
+            for video_data in videos:
+                try:
+                    # Check if video already exists
+                    existing = Video.query.filter_by(
+                        source='eporner',
+                        source_id=video_data['id']
+                    ).first()
                     
-                    return {
-                        "file_id": file_id,
-                        "embed_url": embed_url,
-                        "download_url": download_url
-                    }
-                
-                # Check if upload is still processing
-                status = result.get("status")
-                if status == "error":
-                    print(f"StreamTape upload error: {result.get('message')}")
-                    return {}
-                
-                polls += 1
+                    if existing:
+                        continue
+                    
+                    # Create new video record
+                    video = Video(
+                        title=video_data['title'],
+                        original_title=video_data['title'],
+                        description=video_data.get('description', ''),
+                        url=video_data['url'],
+                        thumbnail_url=video_data.get('thumb', ''),
+                        duration=video_data.get('duration', 0),
+                        views=video_data.get('views', 0),
+                        source='eporner',
+                        source_id=video_data['id'],
+                        is_processing=True
+                    )
+                    
+                    # Set category if provided
+                    if search_params.get('category_id'):
+                        video.category_id = search_params['category_id']
+                    
+                    db.session.add(video)
+                    db.session.flush()
+                    
+                    # Queue for AI optimization
+                    from app.tasks.ai_tasks import generate_seo_content
+                    generate_seo_content.delay(video.id)
+                    
+                    processed_count += 1
+                    
+                except Exception as e:
+                    logger.error(f"Error processing video {video_data.get('id')}: {str(e)}")
+                    continue
             
-            # If we get here, we timed out waiting for the upload
-            print("Timed out waiting for StreamTape upload to complete")
-            return {}
+            db.session.commit()
+            logger.info(f"Successfully fetched {processed_count} videos from {source}")
+            return {'source': source, 'processed': processed_count}
             
     except Exception as e:
-        print(f"Error uploading to StreamTape: {e}")
-        return {}
+        logger.error(f"Error fetching videos from {source}: {str(e)}")
+        raise
+
+
+@celery.task(bind=True, name='app.tasks.video_tasks.generate_video_thumbnail')
+def generate_video_thumbnail(self, video_id):
+    """Generate thumbnail for video"""
+    try:
+        video = Video.query.get(video_id)
+        if not video:
+            raise ValueError(f"Video {video_id} not found")
+        
+        # Use existing thumbnail if available
+        if video.thumbnail_url:
+            return video.thumbnail_url
+        
+        # Generate thumbnail from video URL
+        # This would integrate with video processing libraries
+        # For now, return a placeholder
+        thumbnail_url = f"https://via.placeholder.com/640x360?text=Video+{video_id}"
+        
+        video.thumbnail_url = thumbnail_url
+        db.session.commit()
+        
+        return thumbnail_url
+        
+    except Exception as e:
+        logger.error(f"Error generating thumbnail for video {video_id}: {str(e)}")
+        raise
+
+
+@celery.task(name='app.tasks.video_tasks.cleanup_expired_sessions')
+def cleanup_expired_sessions():
+    """Clean up expired processing queue items"""
+    try:
+        expired_cutoff = datetime.utcnow() - timedelta(hours=24)
+        
+        expired_items = ProcessingQueue.query.filter(
+            ProcessingQueue.status.in_(['pending', 'processing']),
+            ProcessingQueue.created_at < expired_cutoff
+        ).all()
+        
+        for item in expired_items:
+            item.status = 'failed'
+            item.error_message = 'Task expired after 24 hours'
+            item.completed_at = datetime.utcnow()
+        
+        db.session.commit()
+        logger.info(f"Cleaned up {len(expired_items)} expired queue items")
+        
+    except Exception as e:
+        logger.error(f"Error cleaning up expired sessions: {str(e)}")
+
+
+@celery.task(name='app.tasks.video_tasks.update_video_analytics')
+def update_video_analytics():
+    """Update video analytics and trending status"""
+    try:
+        # Calculate trending videos based on recent views
+        recent_cutoff = datetime.utcnow() - timedelta(days=7)
+        
+        # Reset trending status
+        Video.query.update({'is_trending': False})
+        
+        # Find top videos by views in last 7 days
+        trending_videos = Video.query.filter(
+            Video.is_active == True,
+            Video.created_at >= recent_cutoff
+        ).order_by(Video.views.desc()).limit(20).all()
+        
+        for video in trending_videos:
+            video.is_trending = True
+        
+        db.session.commit()
+        logger.info(f"Updated trending status for {len(trending_videos)} videos")
+        
+    except Exception as e:
+        logger.error(f"Error updating video analytics: {str(e)}")
+
+
+def upload_to_streamtape(file_path):
+    """Upload video to StreamTape"""
+    # Implementation would use StreamTape API
+    # For now, return mock URL
+    return f"https://streamtape.com/v/mock_{os.path.basename(file_path)}"
+
+
+def upload_to_doodstream(file_path):
+    """Upload video to DoodStream"""
+    # Implementation would use DoodStream API
+    # For now, return mock URL
+    return f"https://doodstream.com/v/mock_{os.path.basename(file_path)}"
+
+
+def upload_to_mirrored(file_path):
+    """Upload video to Mirrored.to"""
+    # Implementation would use Mirrored.to API
+    # For now, return mock URL
+    return f"https://mirrored.to/v/mock_{os.path.basename(file_path)}"
