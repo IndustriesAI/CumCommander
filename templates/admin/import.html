@@ -1,140 +1,254 @@
-{% extends "admin/layout.html" %}
-
-{% block title %}Import Videos - VibeStream Admin{% endblock %}
-
-{% block extra_head %}
-<style>
-    .video-result {
-        transition: transform 0.2s;
-    }
-    .video-result:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
-    .import-thumb {
-        position: relative;
-        height: 180px;
-        overflow: hidden;
-    }
-    .import-thumb img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .result-title {
-        height: 48px;
-        overflow: hidden;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-    }
-    .duration-badge {
-        position: absolute;
-        bottom: 10px;
-        right: 10px;
-        background: rgba(0,0,0,0.7);
-        color: white;
-        padding: 2px 8px;
-        border-radius: 4px;
-        font-size: 0.8rem;
-    }
-</style>
-{% endblock %}
-
-{% block content %}
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-    <h1 class="h2">Import Videos</h1>
-    <div class="btn-toolbar mb-2 mb-md-0">
-        <div class="btn-group me-2">
-            <a href="{{ url_for('admin.videos') }}" class="btn btn-sm btn-outline-secondary">
-                <i class="bi bi-arrow-left"></i> Back to Videos
-            </a>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Import Videos - Admin Panel</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f0f0f; color: #fff; }
+        .admin-header { background: #1a1a1a; padding: 1rem 2rem; border-bottom: 3px solid #dc3545; }
+        .admin-header h1 { color: #dc3545; display: inline-block; }
+        .admin-nav { float: right; }
+        .admin-nav a { color: #ccc; text-decoration: none; margin-left: 2rem; padding: 0.5rem 1rem; border-radius: 5px; }
+        .admin-nav a:hover, .admin-nav a.active { background: #dc3545; color: white; }
+        .admin-container { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+        .section { background: #1a1a1a; padding: 2rem; border-radius: 12px; margin-bottom: 2rem; }
+        .section h2 { color: #dc3545; margin-bottom: 1.5rem; border-bottom: 2px solid #dc3545; padding-bottom: 0.5rem; }
+        .import-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 2rem; }
+        .import-card { background: #2a2a2a; padding: 2rem; border-radius: 12px; border-left: 4px solid #dc3545; }
+        .import-card h3 { color: #dc3545; margin-bottom: 1rem; }
+        .form-group { margin-bottom: 1.5rem; }
+        .form-group label { display: block; margin-bottom: 0.5rem; color: #ccc; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 0.8rem; border: 1px solid #333; background: #1a1a1a; color: #fff; border-radius: 6px; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+        .btn { background: #dc3545; color: white; padding: 0.8rem 1.5rem; border: none; border-radius: 6px; cursor: pointer; width: 100%; font-size: 1em; }
+        .btn:hover { background: #c82333; }
+        .btn-secondary { background: #6c757d; }
+        .btn-secondary:hover { background: #5a6268; }
+        .api-status { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; }
+        .status-online { background: #28a745; }
+        .status-offline { background: #dc3545; }
+        .preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem; }
+        .preview-item { background: #1a1a1a; padding: 1rem; border-radius: 8px; }
+        .preview-item img { width: 100%; height: 120px; object-fit: cover; border-radius: 4px; margin-bottom: 0.5rem; }
+        .preview-title { font-size: 0.9em; color: #fff; margin-bottom: 0.3rem; }
+        .preview-meta { font-size: 0.8em; color: #999; }
+        .alert { padding: 1rem; border-radius: 6px; margin-bottom: 1rem; }
+        .alert-success { background: rgba(40, 167, 69, 0.2); border-left: 4px solid #28a745; }
+        .alert-error { background: rgba(220, 53, 69, 0.2); border-left: 4px solid #dc3545; }
+        .alert-info { background: rgba(23, 162, 184, 0.2); border-left: 4px solid #17a2b8; }
+    </style>
+</head>
+<body>
+    <div class="admin-header">
+        <h1>Import Videos</h1>
+        <div class="admin-nav">
+            <a href="/admin/dashboard">Dashboard</a>
+            <a href="/admin/videos">Videos</a>
+            <a href="/admin/import" class="active">Import</a>
+            <a href="/admin/categories">Categories</a>
+            <a href="/admin/settings">Settings</a>
+            <a href="/auth/logout">Logout</a>
         </div>
+        <div style="clear: both;"></div>
     </div>
-</div>
 
-<div class="row mb-4">
-    <div class="col-md-12">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0">Search and Import Videos</h5>
-            </div>
-            <div class="card-body">
-                <form method="post" class="mb-4">
-                    {{ form.csrf_token }}
-                    <div class="row g-3">
-                        <div class="col-md-3">
-                            <label for="{{ form.source.id }}" class="form-label">Source</label>
-                            {{ form.source(class="form-select") }}
+    <div class="admin-container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="import-grid">
+            <!-- EPorner Import -->
+            <div class="import-card">
+                <h3>EPorner API Import</h3>
+                <div class="api-status">
+                    <div class="status-dot status-online"></div>
+                    <span>EPorner API - Always Available</span>
+                </div>
+                <form action="/admin/import/eporner" method="POST">
+                    <div class="form-group">
+                        <label for="eporner_query">Search Query</label>
+                        <input type="text" id="eporner_query" name="query" placeholder="Enter search terms (leave empty for trending)">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="eporner_count">Number of Videos</label>
+                            <select id="eporner_count" name="count">
+                                <option value="10">10 videos</option>
+                                <option value="20" selected>20 videos</option>
+                                <option value="50">50 videos</option>
+                            </select>
                         </div>
-                        <div class="col-md-3">
-                            <label for="{{ form.search_query.id }}" class="form-label">Search Query</label>
-                            {{ form.search_query(class="form-control", placeholder="Enter keywords...") }}
-                        </div>
-                        <div class="col-md-2">
-                            <label for="{{ form.category.id }}" class="form-label">Category</label>
-                            {{ form.category(class="form-control", placeholder="Optional category") }}
-                        </div>
-                        <div class="col-md-2">
-                            <label for="{{ form.limit.id }}" class="form-label">Limit</label>
-                            {{ form.limit(class="form-select") }}
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            {{ form.submit(class="btn btn-primary w-100") }}
+                        <div class="form-group">
+                            <label for="eporner_order">Sort Order</label>
+                            <select id="eporner_order" name="order">
+                                <option value="top-weekly" selected>Top Weekly</option>
+                                <option value="top-monthly">Top Monthly</option>
+                                <option value="latest">Latest</option>
+                                <option value="top-rated">Top Rated</option>
+                                <option value="longest">Longest</option>
+                                <option value="viewed">Most Viewed</option>
+                            </select>
                         </div>
                     </div>
+                    <div class="form-group">
+                        <label for="eporner_category">Category (Optional)</label>
+                        <select id="eporner_category" name="category">
+                            <option value="">All Categories</option>
+                            <option value="amateur">Amateur</option>
+                            <option value="anal">Anal</option>
+                            <option value="asian">Asian</option>
+                            <option value="blonde">Blonde</option>
+                            <option value="brunette">Brunette</option>
+                            <option value="ebony">Ebony</option>
+                            <option value="latina">Latina</option>
+                            <option value="lesbian">Lesbian</option>
+                            <option value="milf">MILF</option>
+                            <option value="teen">Teen</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn">Import from EPorner</button>
                 </form>
-                
-                {% if results %}
-                <h5 class="mb-3">Search Results ({{ results|length }} videos found)</h5>
-                <div class="row">
-                    {% for video in results %}
-                    <div class="col-md-3 mb-4">
-                        <div class="card video-result h-100">
-                            <div class="import-thumb">
-                                <img src="{{ video.thumbnail }}" alt="{{ video.title }}">
-                                <div class="duration-badge">{{ '%d:%02d'|format((video.duration or 0) // 60, (video.duration or 0) % 60) }}</div>
-                            </div>
-                            <div class="card-body">
-                                <h6 class="card-title result-title">{{ video.title }}</h6>
-                                <p class="card-text small text-muted">
-                                    <span class="me-2"><i class="bi bi-collection-play"></i> {{ video.source }}</span>
-                                    <span><i class="bi bi-clock"></i> {{ (video.duration or 0) // 60 }}m {{ (video.duration or 0) % 60 }}s</span>
-                                </p>
-                                <form action="{{ url_for('admin.add_imported_video') }}" method="post">
-                                    <input type="hidden" name="source" value="{{ video.source }}">
-                                    <input type="hidden" name="video_id" value="{{ video.id }}">
-                                    <input type="hidden" name="title" value="{{ video.title }}">
-                                    <input type="hidden" name="thumbnail" value="{{ video.thumbnail }}">
-                                    <input type="hidden" name="url" value="{{ video.url }}">
-                                    <input type="hidden" name="duration" value="{{ video.duration or 0 }}">
-                                    
-                                    <div class="mb-3">
-                                        <label for="category_id_{{ loop.index }}" class="form-label">Category</label>
-                                        <select name="category_id" id="category_id_{{ loop.index }}" class="form-select form-select-sm" required>
-                                            <option value="">Select Category</option>
-                                            {% for category in categories %}
-                                            <option value="{{ category.id }}">{{ category.name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    
-                                    <button type="submit" class="btn btn-primary btn-sm w-100">
-                                        <i class="bi bi-plus-circle"></i> Import Video
-                                    </button>
-                                </form>
-                            </div>
+            </div>
+
+            <!-- Bulk Import -->
+            <div class="import-card">
+                <h3>Bulk Video Import</h3>
+                <div class="api-status">
+                    <div class="status-dot status-online"></div>
+                    <span>Multiple Sources</span>
+                </div>
+                <form action="/admin/import/bulk" method="POST">
+                    <div class="form-group">
+                        <label for="bulk_urls">Video URLs (one per line)</label>
+                        <textarea id="bulk_urls" name="urls" rows="6" placeholder="Enter video URLs, one per line&#10;https://example.com/video1&#10;https://example.com/video2"></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="bulk_category">Default Category</label>
+                            <select id="bulk_category" name="category_id">
+                                <option value="">Select Category</option>
+                                {% for category in categories %}
+                                <option value="{{ category.id }}">{{ category.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="bulk_featured">Mark as Featured</label>
+                            <select id="bulk_featured" name="is_featured">
+                                <option value="false">No</option>
+                                <option value="true">Yes</option>
+                            </select>
                         </div>
                     </div>
-                    {% endfor %}
+                    <button type="submit" class="btn">Import Videos</button>
+                </form>
+            </div>
+
+            <!-- API Upload -->
+            <div class="import-card">
+                <h3>Upload to Hosting</h3>
+                <div class="api-status">
+                    <div class="status-dot status-{{ 'online' if config.STREAMTAPE_KEY else 'offline' }}"></div>
+                    <span>StreamTape - {{ 'Configured' if config.STREAMTAPE_KEY else 'Not Configured' }}</span>
                 </div>
-                {% elif request.method == 'POST' %}
-                <div class="alert alert-info">
-                    <i class="bi bi-info-circle-fill"></i> No videos found for your search criteria. Please try different keywords or categories.
+                <div class="api-status">
+                    <div class="status-dot status-{{ 'online' if config.DOODSTREAM_API_KEY else 'offline' }}"></div>
+                    <span>DoodStream - {{ 'Configured' if config.DOODSTREAM_API_KEY else 'Not Configured' }}</span>
                 </div>
-                {% endif %}
+                <form action="/admin/import/upload" method="POST">
+                    <div class="form-group">
+                        <label for="upload_url">Source Video URL</label>
+                        <input type="url" id="upload_url" name="video_url" placeholder="https://example.com/video.mp4" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="upload_title">Video Title</label>
+                        <input type="text" id="upload_title" name="title" placeholder="Enter video title">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="upload_providers">Upload to</label>
+                            <select id="upload_providers" name="providers" multiple>
+                                {% if config.STREAMTAPE_KEY %}<option value="streamtape" selected>StreamTape</option>{% endif %}
+                                {% if config.DOODSTREAM_API_KEY %}<option value="doodstream" selected>DoodStream</option>{% endif %}
+                                {% if config.MIRRORED_API_KEY %}<option value="mirrored" selected>Mirrored.to</option>{% endif %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="upload_category">Category</label>
+                            <select id="upload_category" name="category_id">
+                                {% for category in categories %}
+                                <option value="{{ category.id }}">{{ category.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn">Upload & Import</button>
+                </form>
+            </div>
+
+            <!-- AI Optimization -->
+            <div class="import-card">
+                <h3>AI Content Optimization</h3>
+                <div class="api-status">
+                    <div class="status-dot status-{{ 'online' if config.OPENROUTER_API_KEY else 'offline' }}"></div>
+                    <span>OpenRouter AI - {{ 'Configured' if config.OPENROUTER_API_KEY else 'Not Configured' }}</span>
+                </div>
+                <form action="/admin/import/optimize" method="POST">
+                    <div class="form-group">
+                        <label for="optimize_video">Select Video to Optimize</label>
+                        <select id="optimize_video" name="video_id">
+                            <option value="">Select a video</option>
+                            {% for video in recent_videos %}
+                            <option value="{{ video.id }}">{{ video.title[:50] }}{% if video.title|length > 50 %}...{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="optimize_options">Optimization Options</label>
+                        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                            <label style="display: flex; align-items: center; gap: 0.5rem;">
+                                <input type="checkbox" name="optimize_title" value="true" checked>
+                                <span>Optimize Title for SEO</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 0.5rem;">
+                                <input type="checkbox" name="optimize_description" value="true" checked>
+                                <span>Generate SEO Description</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 0.5rem;">
+                                <input type="checkbox" name="generate_tags" value="true" checked>
+                                <span>Generate Relevant Tags</span>
+                            </label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn">Optimize with AI</button>
+                </form>
             </div>
         </div>
+
+        {% if preview_videos %}
+        <div class="section">
+            <h2>Import Preview</h2>
+            <div class="preview-grid">
+                {% for video in preview_videos %}
+                <div class="preview-item">
+                    {% if video.thumbnail %}
+                    <img src="{{ video.thumbnail }}" alt="{{ video.title }}">
+                    {% endif %}
+                    <div class="preview-title">{{ video.title }}</div>
+                    <div class="preview-meta">{{ video.duration }} | {{ video.views }} views</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
     </div>
-</div>
-{% endblock %}
+</body>
+</html>

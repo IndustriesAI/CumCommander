@@ -3,111 +3,127 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cum Commander - Premium Adult Video Platform</title>
+    <title>Cum Commander - Free Adult Videos</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f0f0f; color: #fff; line-height: 1.6; }
-        .header { background: linear-gradient(135deg, #1a1a1a, #2d2d2d); padding: 2rem; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
-        .header h1 { color: #dc3545; font-size: 3em; margin-bottom: 1rem; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); }
-        .header p { font-size: 1.2em; color: #ccc; margin-bottom: 2rem; }
-        .nav { display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; }
-        .nav a { color: #fff; text-decoration: none; padding: 0.8rem 1.5rem; background: rgba(220, 53, 69, 0.8); border-radius: 8px; transition: all 0.3s ease; font-weight: 500; }
-        .nav a:hover { background: #dc3545; transform: translateY(-2px); box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4); }
-        .container { max-width: 1400px; margin: 0 auto; padding: 3rem 2rem; }
-        .section { margin-bottom: 4rem; }
-        .section h2 { color: #dc3545; font-size: 2.2em; margin-bottom: 1.5rem; text-align: center; }
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 2rem; margin-bottom: 3rem; }
-        .stat-card { background: linear-gradient(135deg, #1a1a1a, #2a2a2a); padding: 2rem; border-radius: 12px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
-        .stat-number { font-size: 2.5em; color: #dc3545; font-weight: bold; margin-bottom: 0.5rem; }
-        .stat-label { color: #ccc; font-size: 1.1em; }
-        .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
-        .feature-card { background: linear-gradient(135deg, #1a1a1a, #2a2a2a); padding: 2rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); transition: transform 0.3s ease; }
-        .feature-card:hover { transform: translateY(-5px); }
-        .feature-title { color: #dc3545; font-size: 1.4em; font-weight: bold; margin-bottom: 1rem; }
-        .feature-desc { color: #ccc; line-height: 1.8; }
-        .tech-stack { background: #1a1a1a; padding: 3rem; border-radius: 12px; text-align: center; margin-top: 3rem; }
-        .tech-list { display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; margin-top: 2rem; }
-        .tech-item { background: rgba(220, 53, 69, 0.1); padding: 0.8rem 1.5rem; border-radius: 25px; border: 2px solid rgba(220, 53, 69, 0.3); color: #dc3545; font-weight: 500; }
-        .footer { background: #1a1a1a; padding: 3rem 2rem; text-align: center; margin-top: 4rem; border-top: 3px solid #dc3545; }
-        .footer p { color: #999; margin-bottom: 1rem; }
-        .status-indicator { display: inline-block; width: 12px; height: 12px; background: #28a745; border-radius: 50%; margin-right: 8px; animation: pulse 2s infinite; }
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .header { background: linear-gradient(135deg, #1a1a1a, #2d2d2d); padding: 1rem 2rem; box-shadow: 0 2px 10px rgba(0,0,0,0.5); position: sticky; top: 0; z-index: 100; }
+        .header-content { max-width: 1400px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+        .logo { color: #dc3545; font-size: 2em; font-weight: bold; text-decoration: none; }
+        .search-bar { flex: 1; max-width: 500px; margin: 0 2rem; position: relative; }
+        .search-bar input { width: 100%; padding: 0.8rem 1rem; border: none; border-radius: 25px; background: #2a2a2a; color: #fff; font-size: 1em; }
+        .search-bar input:focus { outline: 2px solid #dc3545; }
+        .search-btn { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); background: #dc3545; border: none; color: white; padding: 0.6rem 1rem; border-radius: 20px; cursor: pointer; }
+        .nav { display: flex; gap: 1.5rem; align-items: center; }
+        .nav a { color: #fff; text-decoration: none; padding: 0.5rem 1rem; border-radius: 5px; transition: background 0.3s; }
+        .nav a:hover { background: rgba(220, 53, 69, 0.8); }
+        .categories-bar { background: #1a1a1a; padding: 0.8rem 0; border-bottom: 1px solid #333; }
+        .categories { max-width: 1400px; margin: 0 auto; display: flex; gap: 1rem; overflow-x: auto; padding: 0 2rem; }
+        .categories a { color: #ccc; text-decoration: none; white-space: nowrap; padding: 0.5rem 1rem; border-radius: 20px; background: #2a2a2a; transition: all 0.3s; font-size: 0.9em; }
+        .categories a:hover, .categories a.active { background: #dc3545; color: white; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+        .section { margin-bottom: 3rem; }
+        .section-title { color: #dc3545; font-size: 1.8em; margin-bottom: 1.5rem; padding-bottom: 0.5rem; border-bottom: 2px solid #dc3545; }
+        .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+        .video-card { background: #1a1a1a; border-radius: 8px; overflow: hidden; transition: transform 0.3s ease; cursor: pointer; }
+        .video-card:hover { transform: translateY(-5px); box-shadow: 0 8px 25px rgba(0,0,0,0.4); }
+        .video-thumbnail { width: 100%; height: 160px; background: #333; position: relative; overflow: hidden; }
+        .video-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+        .video-duration { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.8); color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; }
+        .video-info { padding: 1rem; }
+        .video-title { font-weight: 600; margin-bottom: 0.5rem; color: #fff; line-height: 1.3; height: 2.6em; overflow: hidden; }
+        .video-meta { color: #999; font-size: 0.9em; display: flex; justify-content: space-between; align-items: center; }
+        .views { color: #ccc; }
+        .premium-badge { background: #dc3545; color: white; padding: 2px 6px; border-radius: 3px; font-size: 0.7em; font-weight: bold; }
+        .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+        .stat-item { background: #1a1a1a; padding: 1rem; border-radius: 8px; text-align: center; }
+        .stat-number { font-size: 1.5em; color: #dc3545; font-weight: bold; }
+        .stat-label { color: #ccc; font-size: 0.9em; }
+        .footer { background: #1a1a1a; padding: 2rem; text-align: center; margin-top: 3rem; border-top: 1px solid #333; }
+        .footer-links { display: flex; justify-content: center; gap: 2rem; margin-bottom: 1rem; flex-wrap: wrap; }
+        .footer-links a { color: #ccc; text-decoration: none; }
+        .footer-links a:hover { color: #dc3545; }
+        @media (max-width: 768px) {
+            .header-content { flex-direction: column; gap: 1rem; }
+            .search-bar { max-width: 100%; margin: 0; }
+            .categories { padding: 0 1rem; }
+            .container { padding: 1rem; }
+        }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>Cum Commander</h1>
-        <p><span class="status-indicator"></span>PhD-Level Optimized Video Streaming Platform</p>
-        <div class="nav">
-            <a href="/">Home</a>
-            <a href="/videos">Videos</a>
-            <a href="/admin/dashboard">Admin Panel</a>
-            <a href="/premium">Premium</a>
-            <a href="/health">System Health</a>
+        <div class="header-content">
+            <a href="/" class="logo">Cum Commander</a>
+            <div class="search-bar">
+                <form action="/search" method="GET">
+                    <input type="text" name="q" placeholder="Search videos..." value="{{ request.args.get('q', '') }}">
+                    <button type="submit" class="search-btn">Search</button>
+                </form>
+            </div>
+            <div class="nav">
+                <a href="/">Home</a>
+                <a href="/videos">All Videos</a>
+                <a href="/premium">Premium</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="categories-bar">
+        <div class="categories">
+            <a href="/" class="active">All</a>
+            {% for category in categories %}
+            <a href="/category/{{ category.slug }}">{{ category.name }}</a>
+            {% endfor %}
         </div>
     </div>
 
     <div class="container">
-        <div class="stats-grid">
-            <div class="stat-card">
+        <div class="stats-row">
+            <div class="stat-item">
                 <div class="stat-number">{{ featured_videos|length }}</div>
-                <div class="stat-label">Featured Videos</div>
+                <div class="stat-label">Featured</div>
             </div>
-            <div class="stat-card">
+            <div class="stat-item">
                 <div class="stat-number">{{ recent_videos|length }}</div>
-                <div class="stat-label">Latest Videos</div>
+                <div class="stat-label">Latest</div>
             </div>
-            <div class="stat-card">
+            <div class="stat-item">
                 <div class="stat-number">{{ categories|length }}</div>
                 <div class="stat-label">Categories</div>
             </div>
-            <div class="stat-card">
-                <div class="stat-number">100%</div>
-                <div class="stat-label">Optimized</div>
-            </div>
-        </div>
-
-        <div class="section">
-            <h2>Platform Features</h2>
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="feature-title">🏗️ Modular Architecture</div>
-                    <div class="feature-desc">Flask application factory pattern with specialized blueprints for main, auth, admin, API, and monetization modules</div>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-title">⚙️ Celery Workers</div>
-                    <div class="feature-desc">Specialized background workers for video processing, AI optimization, and payment processing with queue management</div>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-title">🐳 Docker Ready</div>
-                    <div class="feature-desc">Production-ready containerization with multi-stage builds, health checks, and resource management</div>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-title">💰 Stripe Integration</div>
-                    <div class="feature-desc">Complete payment processing with subscription plans ($19.99-$49.99/month) and pay-per-view content</div>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-title">🤖 AI Optimization</div>
-                    <div class="feature-desc">OpenRouter API integration for automated SEO title generation and content categorization</div>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-title">🔒 Security</div>
-                    <div class="feature-desc">HTTPS enforcement, CSRF protection, secure session management, and rate limiting</div>
-                </div>
+            <div class="stat-item">
+                <div class="stat-number">Free</div>
+                <div class="stat-label">HD Videos</div>
             </div>
         </div>
 
         {% if featured_videos %}
         <div class="section">
-            <h2>Featured Content</h2>
-            <div class="features-grid">
-                {% for video in featured_videos[:6] %}
-                <div class="feature-card">
-                    <div class="feature-title">{{ video.title }}</div>
-                    <div class="feature-desc">
-                        Views: {{ video.views or 0 }} | 
-                        Category: {{ video.category.name if video.category else 'General' }}
-                        {% if video.is_premium %} | Premium Content{% endif %}
+            <h2 class="section-title">Featured Videos</h2>
+            <div class="video-grid">
+                {% for video in featured_videos %}
+                <div class="video-card" onclick="window.location.href='/video/{{ video.id }}'">
+                    <div class="video-thumbnail">
+                        {% if video.thumbnail_url %}
+                            <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                        {% else %}
+                            <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666;">
+                                Video Preview
+                            </div>
+                        {% endif %}
+                        {% if video.duration %}
+                            <div class="video-duration">{{ (video.duration // 60) }}:{{ (video.duration % 60)|string|rjust(2, '0') }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">{{ video.title }}</div>
+                        <div class="video-meta">
+                            <span class="views">{{ video.views or 0 }} views</span>
+                            {% if video.is_premium %}
+                                <span class="premium-badge">PREMIUM</span>
+                            {% endif %}
+                        </div>
                     </div>
                 </div>
                 {% endfor %}
@@ -115,26 +131,83 @@
         </div>
         {% endif %}
 
-        <div class="tech-stack">
-            <h2>Technology Stack</h2>
-            <p style="color: #ccc; margin-bottom: 2rem;">Built with modern, production-ready technologies</p>
-            <div class="tech-list">
-                <div class="tech-item">Flask</div>
-                <div class="tech-item">Celery</div>
-                <div class="tech-item">PostgreSQL</div>
-                <div class="tech-item">Redis</div>
-                <div class="tech-item">Docker</div>
-                <div class="tech-item">Stripe</div>
-                <div class="tech-item">OpenRouter AI</div>
-                <div class="tech-item">Nginx</div>
+        {% if recent_videos %}
+        <div class="section">
+            <h2 class="section-title">Latest Videos</h2>
+            <div class="video-grid">
+                {% for video in recent_videos %}
+                <div class="video-card" onclick="window.location.href='/video/{{ video.id }}'">
+                    <div class="video-thumbnail">
+                        {% if video.thumbnail_url %}
+                            <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                        {% else %}
+                            <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666;">
+                                Video Preview
+                            </div>
+                        {% endif %}
+                        {% if video.duration %}
+                            <div class="video-duration">{{ (video.duration // 60) }}:{{ (video.duration % 60)|string|rjust(2, '0') }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">{{ video.title }}</div>
+                        <div class="video-meta">
+                            <span class="views">{{ video.views or 0 }} views</span>
+                            {% if video.is_premium %}
+                                <span class="premium-badge">PREMIUM</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
             </div>
         </div>
+        {% endif %}
+
+        {% if trending_videos %}
+        <div class="section">
+            <h2 class="section-title">Trending Now</h2>
+            <div class="video-grid">
+                {% for video in trending_videos %}
+                <div class="video-card" onclick="window.location.href='/video/{{ video.id }}'">
+                    <div class="video-thumbnail">
+                        {% if video.thumbnail_url %}
+                            <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
+                        {% else %}
+                            <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666;">
+                                Video Preview
+                            </div>
+                        {% endif %}
+                        {% if video.duration %}
+                            <div class="video-duration">{{ (video.duration // 60) }}:{{ (video.duration % 60)|string|rjust(2, '0') }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">{{ video.title }}</div>
+                        <div class="video-meta">
+                            <span class="views">{{ video.views or 0 }} views</span>
+                            {% if video.is_premium %}
+                                <span class="premium-badge">PREMIUM</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
     </div>
 
     <div class="footer">
-        <p>&copy; 2025 Cum Commander - Professional Adult Video Platform</p>
-        <p>PhD-Level Optimized | Production-Ready Architecture</p>
-        <p>Powered by Flask Application Factory + Celery Workers + Docker Containers</p>
+        <div class="footer-links">
+            <a href="/about">About</a>
+            <a href="/contact">Contact</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
+            <a href="/dmca">DMCA</a>
+        </div>
+        <p>&copy; 2025 Cum Commander. All rights reserved.</p>
+        <p style="font-size: 0.8em; color: #666;">This site contains adult content and is intended for adults only.</p>
     </div>
 </body>
 </html>

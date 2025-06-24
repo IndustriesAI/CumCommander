@@ -42,11 +42,13 @@ def dashboard():
     recent_users = User.query.order_by(User.created_at.desc()).limit(5).all()
     recent_payments = Payment.query.filter_by(status='completed').order_by(Payment.created_at.desc()).limit(5).all()
     
+    from flask import current_app
     return render_template('admin/dashboard.html',
                           stats=stats,
                           recent_videos=recent_videos,
                           recent_users=recent_users,
-                          recent_payments=recent_payments)
+                          recent_payments=recent_payments,
+                          config=current_app.config)
 
 
 @bp.route('/videos')
@@ -310,6 +312,277 @@ def subscriptions():
                           subscriptions=subscriptions_pagination.items,
                           pagination=subscriptions_pagination,
                           current_status=status)
+
+
+@bp.route('/import')
+@login_required
+@admin_required
+def import_videos():
+    """Video import page"""
+    categories = Category.query.filter_by(is_active=True).all()
+    recent_videos = Video.query.order_by(Video.created_at.desc()).limit(10).all()
+    
+    from flask import current_app
+    return render_template('admin/import.html', 
+                          categories=categories, 
+                          recent_videos=recent_videos,
+                          config=current_app.config)
+
+
+@bp.route('/import/eporner', methods=['POST'])
+@login_required
+@admin_required
+def import_eporner():
+    """Import videos from EPorner API"""
+    try:
+        from api_client import EPornerClient
+        from datetime import datetime
+        import uuid
+        
+        query = request.form.get('query', '').strip()
+        count = int(request.form.get('count', 20))
+        order = request.form.get('order', 'top-weekly')
+        category = request.form.get('category', '').strip()
+        
+        client = EPornerClient()
+        
+        # Fetch videos based on query or trending
+        if query:
+            response = client.search_videos(query=query, per_page=count, order=order)
+        elif category:
+            response = client.get_videos_by_category(category=category, per_page=count, order=order)
+        else:
+            response = client.get_trending_videos(per_page=count, order=order)
+        
+        if not response or 'videos' not in response:
+            flash('No videos found or API error', 'error')
+            return redirect(url_for('admin.import_videos'))
+        
+        imported_count = 0
+        for video_data in response['videos']:
+            # Check if video already exists
+            existing = Video.query.filter_by(source_id=video_data.get('id'), source_type='eporner').first()
+            if existing:
+                continue
+            
+            # Create new video record
+            video = Video(
+                title=video_data.get('title', 'Untitled'),
+                description=video_data.get('keywords', ''),
+                url=video_data.get('embed', ''),
+                thumbnail_url=video_data.get('default_thumb', {}).get('src'),
+                duration=video_data.get('length_sec', 0),
+                views=video_data.get('views', 0),
+                source_id=str(video_data.get('id')),
+                source_type='eporner',
+                embed_url=video_data.get('embed'),
+                created_at=datetime.utcnow()
+            )
+            
+            # Set category if provided
+            if category:
+                db_category = Category.query.filter_by(name__ilike=f"%{category}%").first()
+                if db_category:
+                    video.category_id = db_category.id
+            
+            db.session.add(video)
+            imported_count += 1
+        
+        db.session.commit()
+        flash(f'Successfully imported {imported_count} videos from EPorner', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Import failed: {str(e)}', 'error')
+    
+    return redirect(url_for('admin.import_videos'))
+
+
+@bp.route('/import/bulk', methods=['POST'])
+@login_required
+@admin_required
+def import_bulk():
+    """Bulk import videos from URLs"""
+    try:
+        from datetime import datetime
+        
+        urls = request.form.get('urls', '').strip()
+        category_id = request.form.get('category_id', type=int)
+        is_featured = request.form.get('is_featured') == 'true'
+        
+        if not urls:
+            flash('No URLs provided', 'error')
+            return redirect(url_for('admin.import_videos'))
+        
+        url_list = [url.strip() for url in urls.split('\n') if url.strip()]
+        imported_count = 0
+        
+        for url in url_list:
+            # Extract title from URL or use generic
+            title = url.split('/')[-1].replace('.mp4', '').replace('.avi', '').replace('-', ' ').title()
+            if not title:
+                title = f"Video {imported_count + 1}"
+            
+            # Check if video already exists
+            existing = Video.query.filter_by(url=url).first()
+            if existing:
+                continue
+            
+            video = Video(
+                title=title,
+                url=url,
+                category_id=category_id,
+                is_featured=is_featured,
+                source_type='manual',
+                created_at=datetime.utcnow()
+            )
+            
+            db.session.add(video)
+            imported_count += 1
+        
+        db.session.commit()
+        flash(f'Successfully imported {imported_count} videos', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Bulk import failed: {str(e)}', 'error')
+    
+    return redirect(url_for('admin.import_videos'))
+
+
+@bp.route('/import/upload', methods=['POST'])
+@login_required
+@admin_required
+def import_upload():
+    """Upload video to hosting providers and import"""
+    try:
+        from api_client import StreamTapeClient, DoodStreamClient, MirroredToClient
+        from datetime import datetime
+        
+        video_url = request.form.get('video_url', '').strip()
+        title = request.form.get('title', '').strip()
+        providers = request.form.getlist('providers')
+        category_id = request.form.get('category_id', type=int)
+        
+        if not video_url:
+            flash('Video URL is required', 'error')
+            return redirect(url_for('admin.import_videos'))
+        
+        if not title:
+            title = video_url.split('/')[-1].replace('.mp4', '').replace('.avi', '').replace('-', ' ').title()
+        
+        hosted_urls = {}
+        
+        # Upload to selected providers
+        for provider in providers:
+            try:
+                if provider == 'streamtape':
+                    client = StreamTapeClient()
+                    result = client.upload_from_url(video_url, folder=None)
+                    if result and 'id' in result:
+                        hosted_urls['streamtape'] = f"https://streamtape.com/e/{result['id']}"
+                
+                elif provider == 'doodstream':
+                    client = DoodStreamClient()
+                    result = client.upload_from_url(video_url, title=title)
+                    if result and 'filecode' in result:
+                        hosted_urls['doodstream'] = f"https://doodstream.com/e/{result['filecode']}"
+                
+                elif provider == 'mirrored':
+                    client = MirroredToClient()
+                    result = client.upload_from_url(video_url, title=title)
+                    if result and 'id' in result:
+                        hosted_urls['mirrored'] = f"https://mirrored.to/embed/{result['id']}"
+                        
+            except Exception as e:
+                flash(f'Upload to {provider} failed: {str(e)}', 'error')
+        
+        # Create video record with primary hosted URL
+        primary_url = next(iter(hosted_urls.values())) if hosted_urls else video_url
+        
+        video = Video(
+            title=title,
+            url=primary_url,
+            category_id=category_id,
+            source_type='uploaded',
+            metadata={'hosted_urls': hosted_urls, 'original_url': video_url},
+            created_at=datetime.utcnow()
+        )
+        
+        db.session.add(video)
+        db.session.commit()
+        
+        if hosted_urls:
+            flash(f'Video uploaded to {len(hosted_urls)} providers and imported successfully', 'success')
+        else:
+            flash('Video imported with original URL (upload failed)', 'warning')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Upload and import failed: {str(e)}', 'error')
+    
+    return redirect(url_for('admin.import_videos'))
+
+
+@bp.route('/import/optimize', methods=['POST'])
+@login_required
+@admin_required
+def import_optimize():
+    """Optimize video content with AI"""
+    try:
+        from ai_service import AIService
+        
+        video_id = request.form.get('video_id', type=int)
+        optimize_title = request.form.get('optimize_title') == 'true'
+        optimize_description = request.form.get('optimize_description') == 'true'
+        generate_tags = request.form.get('generate_tags') == 'true'
+        
+        if not video_id:
+            flash('No video selected', 'error')
+            return redirect(url_for('admin.import_videos'))
+        
+        video = Video.query.get_or_404(video_id)
+        ai_service = AIService()
+        
+        if not ai_service.is_available():
+            flash('AI service not configured', 'error')
+            return redirect(url_for('admin.import_videos'))
+        
+        # Optimize title
+        if optimize_title:
+            seo_title = ai_service.generate_seo_title(video.title)
+            if seo_title:
+                video.seo_title = seo_title
+        
+        # Generate description
+        if optimize_description:
+            seo_description = ai_service.generate_seo_description(video.title)
+            if seo_description:
+                video.seo_description = seo_description
+        
+        # Generate tags
+        if generate_tags:
+            tags = ai_service.generate_tags(video.title, video.description)
+            if tags:
+                # Clear existing tags
+                video.tags.clear()
+                
+                # Add new tags
+                for tag_name in tags:
+                    tag = Tag.query.filter_by(name=tag_name).first()
+                    if not tag:
+                        tag = Tag(name=tag_name, slug=tag_name.lower().replace(' ', '-'))
+                        db.session.add(tag)
+                    video.tags.append(tag)
+        
+        db.session.commit()
+        flash(f'Video "{video.title}" optimized successfully', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash(f'AI optimization failed: {str(e)}', 'error')
+    
+    return redirect(url_for('admin.import_videos'))
 
 
 @bp.route('/api/stats')

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Login - Cum Commander</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f0f0f; color: #fff; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+        .login-container { background: #1a1a1a; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); max-width: 400px; width: 100%; }
+        .login-header { text-align: center; margin-bottom: 2rem; }
+        .login-header h1 { color: #dc3545; font-size: 2em; margin-bottom: 0.5rem; }
+        .form-group { margin-bottom: 1.5rem; }
+        .form-group label { display: block; margin-bottom: 0.5rem; color: #ccc; }
+        .form-group input { width: 100%; padding: 0.8rem; border: 1px solid #333; background: #2a2a2a; color: #fff; border-radius: 6px; }
+        .form-group input:focus { outline: none; border-color: #dc3545; }
+        .btn { background: #dc3545; color: white; padding: 0.8rem 1.5rem; border: none; border-radius: 6px; cursor: pointer; width: 100%; font-size: 1em; }
+        .btn:hover { background: #c82333; }
+        .back-link { text-align: center; margin-top: 1rem; }
+        .back-link a { color: #dc3545; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-header">
+            <h1>Admin Access</h1>
+            <p>Administrator Login Required</p>
+        </div>
+        <form method="POST">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required>
+            </div>
+            <button type="submit" class="btn">Login</button>
+        </form>
+        <div class="back-link">
+            <a href="/">← Back to Site</a>
+        </div>
+    </div>
+</body>
+</html>
