@@ -210,7 +210,7 @@ def upload_video():
         task_id=task.id,
         task_type='video_upload',
         video_id=video.id,
-        metadata={'filename': filename}
+        task_metadata={'filename': filename}
     )
     db.session.add(queue_item)
     db.session.commit()
@@ -247,7 +247,7 @@ def fetch_videos():
         task_id=task.id,
         task_type='content_fetch',
         source=source,
-        metadata=search_params
+        task_metadata=search_params
     )
     db.session.add(queue_item)
     db.session.commit()
@@ -287,7 +287,7 @@ def optimize_video(video_id):
         task_id=task.id,
         task_type='ai_optimize',
         video_id=video_id,
-        metadata={'optimization_type': 'seo'}
+        task_metadata={'optimization_type': 'seo'}
     )
     db.session.add(queue_item)
     db.session.commit()

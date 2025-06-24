@@ -207,7 +207,7 @@ def fetch_videos():
             task_id=task.id,
             task_type='content_fetch',
             source=source,
-            metadata=search_params
+            task_metadata=search_params
         )
         db.session.add(queue_item)
         db.session.commit()

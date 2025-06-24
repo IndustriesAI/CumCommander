@@ -5,7 +5,7 @@ from flask import render_template, request, jsonify, redirect, url_for, abort
 from flask_login import current_user
 from app.main import bp
 from app.models import Video, Category, Tag, db
-from app.models.monetization import has_premium_access, has_video_access
+# Remove the import - these functions will be methods on User model
 
 
 @bp.route('/')

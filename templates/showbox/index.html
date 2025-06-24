@@ -1,188 +1,173 @@
-{% extends 'showbox/base.html' %}
-
-{% block title %}Cum Commander - Your Ultimate Adult Content Platform{% endblock %}
-
-{% block content %}
-<!-- Hero Section with Featured Video -->
-{% if featured_videos and featured_videos|length > 0 %}
-<section class="hero" style="background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.7)), url('{{ featured_videos[0].thumbnail_url }}'); background-size: cover; background-position: center;">
-    <div class="hero-content">
-        <span style="background-color: var(--primary); color: white; padding: 5px 10px; border-radius: 4px; font-size: 0.8rem; margin-bottom: 15px; display: inline-block;">FEATURED</span>
-        <h1>{{ featured_videos[0].title }}</h1>
-        <p>{{ featured_videos[0].description|truncate(150) if featured_videos[0].description else 'Watch this featured video and explore more high-quality content on Cum Commander.' }}</p>
-        <a href="{{ url_for('video_detail', video_id=featured_videos[0].id) }}" class="btn" style="margin-right: 15px;"><i class="fas fa-play"></i> Watch Now</a>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cum Commander - Premium Adult Video Platform</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f0f0f; color: #fff; }
+        .header { background: linear-gradient(135deg, #1a1a1a, #2d2d2d); padding: 1rem 2rem; box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+        .header h1 { color: #dc3545; font-size: 2em; text-align: center; }
+        .nav { text-align: center; margin-top: 1rem; }
+        .nav a { color: #fff; text-decoration: none; margin: 0 1rem; padding: 0.5rem 1rem; border-radius: 5px; transition: background 0.3s; }
+        .nav a:hover { background: #dc3545; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+        .section { margin-bottom: 3rem; }
+        .section h2 { color: #dc3545; font-size: 1.8em; margin-bottom: 1rem; border-bottom: 2px solid #dc3545; padding-bottom: 0.5rem; }
+        .video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
+        .video-card { background: #1a1a1a; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.3); transition: transform 0.3s; }
+        .video-card:hover { transform: translateY(-5px); }
+        .video-thumbnail { width: 100%; height: 180px; background: #333; display: flex; align-items: center; justify-content: center; color: #666; }
+        .video-info { padding: 1rem; }
+        .video-title { font-weight: bold; margin-bottom: 0.5rem; color: #fff; }
+        .video-meta { color: #999; font-size: 0.9em; }
+        .stats { background: #1a1a1a; padding: 2rem; border-radius: 8px; text-align: center; margin-bottom: 2rem; }
+        .stats h3 { color: #dc3545; margin-bottom: 1rem; }
+        .footer { background: #1a1a1a; padding: 2rem; text-align: center; margin-top: 3rem; }
+        .premium-badge { background: #dc3545; color: white; padding: 2px 8px; border-radius: 12px; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Cum Commander</h1>
+        <div class="nav">
+            <a href="/">Home</a>
+            <a href="/videos">Videos</a>
+            <a href="/admin/dashboard">Admin</a>
+            <a href="/health">Status</a>
+        </div>
     </div>
-</section>
-{% else %}
-<section class="hero" style="background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.7)), url('{{ url_for('static', filename='img/default-hero.jpg') }}'); background-size: cover; background-position: center;">
-    <div class="hero-content">
-        <h1>Welcome to Cum Commander</h1>
-        <p>Your ultimate destination for the best adult content curated from around the web. Discover trending videos, premium content, and more.</p>
-        <a href="{{ url_for('videos') }}" class="btn" style="margin-right: 15px;"><i class="fas fa-play"></i> Browse Videos</a>
+
+    <div class="container">
+        <div class="stats">
+            <h3>Platform Statistics</h3>
+            <p>Professional adult video streaming platform with premium content and AI optimization</p>
+            <p>Featured Videos: {{ featured_videos|length }} | Latest Videos: {{ latest_videos|length }} | Categories: {{ categories|length }}</p>
+        </div>
+
+        {% if featured_videos %}
+        <div class="section">
+            <h2>Featured Videos</h2>
+            <div class="video-grid">
+                {% for video in featured_videos %}
+                <div class="video-card">
+                    <div class="video-thumbnail">
+                        {% if video.thumbnail_url %}
+                            <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" style="width: 100%; height: 100%; object-fit: cover;">
+                        {% else %}
+                            Video Preview
+                        {% endif %}
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">
+                            {{ video.title }}
+                            {% if video.is_premium %}<span class="premium-badge">Premium</span>{% endif %}
+                        </div>
+                        <div class="video-meta">
+                            Views: {{ video.views or 0 }} | 
+                            Duration: {{ (video.duration // 60) if video.duration else 'Unknown' }} min |
+                            Category: {{ video.category.name if video.category else 'General' }}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if trending_videos %}
+        <div class="section">
+            <h2>Trending Now</h2>
+            <div class="video-grid">
+                {% for video in trending_videos %}
+                <div class="video-card">
+                    <div class="video-thumbnail">
+                        {% if video.thumbnail_url %}
+                            <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" style="width: 100%; height: 100%; object-fit: cover;">
+                        {% else %}
+                            Video Preview
+                        {% endif %}
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">
+                            {{ video.title }}
+                            {% if video.is_premium %}<span class="premium-badge">Premium</span>{% endif %}
+                        </div>
+                        <div class="video-meta">
+                            Views: {{ video.views or 0 }} | 
+                            Duration: {{ (video.duration // 60) if video.duration else 'Unknown' }} min
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if recent_videos %}
+        <div class="section">
+            <h2>Latest Videos</h2>
+            <div class="video-grid">
+                {% for video in recent_videos %}
+                <div class="video-card">
+                    <div class="video-thumbnail">
+                        {% if video.thumbnail_url %}
+                            <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}" style="width: 100%; height: 100%; object-fit: cover;">
+                        {% else %}
+                            Video Preview
+                        {% endif %}
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">
+                            {{ video.title }}
+                            {% if video.is_premium %}<span class="premium-badge">Premium</span>{% endif %}
+                        </div>
+                        <div class="video-meta">
+                            Views: {{ video.views or 0 }} | 
+                            Added: {{ video.created_at.strftime('%Y-%m-%d') if video.created_at else 'Recently' }}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="section">
+            <h2>Platform Features</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+                <div class="video-card">
+                    <div class="video-info">
+                        <div class="video-title">Premium Subscriptions</div>
+                        <div class="video-meta">Monthly ($19.99) and VIP ($49.99) plans with unlimited access</div>
+                    </div>
+                </div>
+                <div class="video-card">
+                    <div class="video-info">
+                        <div class="video-title">AI-Powered Content</div>
+                        <div class="video-meta">Automated SEO optimization and smart categorization</div>
+                    </div>
+                </div>
+                <div class="video-card">
+                    <div class="video-info">
+                        <div class="video-title">Multi-Provider Hosting</div>
+                        <div class="video-meta">StreamTape, DoodStream, and Mirrored.to integration</div>
+                    </div>
+                </div>
+                <div class="video-card">
+                    <div class="video-info">
+                        <div class="video-title">Background Processing</div>
+                        <div class="video-meta">Celery workers for video uploads and optimization</div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-</section>
-{% endif %}
 
-<!-- Featured Videos Section -->
-{% if featured_videos and featured_videos|length > 0 %}
-<div class="container">
-    <section style="margin-top: 40px;">
-        <h2 class="section-title">Featured Videos <a href="{{ url_for('videos', sort='featured') }}">View All</a></h2>
-        
-        <div class="video-grid">
-            {% for video in featured_videos %}
-            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
-                <div class="video-thumbnail">
-                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
-                    {% if video.duration %}
-                    <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
-                    {% endif %}
-                    {% if video.is_premium %}
-                    <div class="premium-badge">Premium</div>
-                    {% endif %}
-                    <div class="play-btn"></div>
-                </div>
-                <div class="video-info">
-                    <h3 class="video-title">{{ video.title }}</h3>
-                    <div class="video-meta">
-                        <span>{{ video.views if video.views else 0 }} views</span>
-                        <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
-                    </div>
-                </div>
-            </a>
-            {% endfor %}
-        </div>
-    </section>
-</div>
-{% endif %}
-
-<!-- Latest Videos Section -->
-<div class="container">
-    <section style="margin-top: 40px;">
-        <h2 class="section-title">Latest Videos <a href="{{ url_for('videos', sort='newest') }}">View All</a></h2>
-        
-        <div class="video-grid">
-            {% for video in latest_videos %}
-            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
-                <div class="video-thumbnail">
-                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
-                    {% if video.duration %}
-                    <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
-                    {% endif %}
-                    {% if video.is_premium %}
-                    <div class="premium-badge">Premium</div>
-                    {% endif %}
-                    <div class="play-btn"></div>
-                </div>
-                <div class="video-info">
-                    <h3 class="video-title">{{ video.title }}</h3>
-                    <div class="video-meta">
-                        <span>{{ video.views if video.views else 0 }} views</span>
-                        <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
-                    </div>
-                </div>
-            </a>
-            {% else %}
-            <div style="grid-column: 1 / -1; text-align: center; padding: 50px 0;">
-                <p style="font-size: 1.2rem; color: var(--text-muted);">No videos found. Check back soon!</p>
-            </div>
-            {% endfor %}
-        </div>
-    </section>
-</div>
-
-<!-- Trending Videos Section -->
-{% if trending_videos and trending_videos|length > 0 %}
-<div class="container">
-    <section style="margin-top: 40px;">
-        <h2 class="section-title">Trending Now <a href="{{ url_for('videos', sort='trending') }}">View All</a></h2>
-        
-        <div class="video-grid">
-            {% for video in trending_videos %}
-            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card">
-                <div class="video-thumbnail">
-                    <img src="{{ video.thumbnail_url }}" alt="{{ video.title }}">
-                    {% if video.duration %}
-                    <div class="duration">{{ video.duration // 60 }}:{{ '%02d' | format(video.duration % 60) }}</div>
-                    {% endif %}
-                    {% if video.is_premium %}
-                    <div class="premium-badge">Premium</div>
-                    {% endif %}
-                    <div class="play-btn"></div>
-                </div>
-                <div class="video-info">
-                    <h3 class="video-title">{{ video.title }}</h3>
-                    <div class="video-meta">
-                        <span>{{ video.views if video.views else 0 }} views</span>
-                        <span>{{ video.created_at.strftime('%d %b %Y') }}</span>
-                    </div>
-                </div>
-            </a>
-            {% endfor %}
-        </div>
-    </section>
-</div>
-{% endif %}
-
-<!-- Categories Section -->
-{% if categories and categories|length > 0 %}
-<div class="container">
-    <section style="margin-top: 40px;">
-        <h2 class="section-title">Categories</h2>
-        
-        <div class="category-grid">
-            {% for category in categories %}
-            <a href="{{ url_for('category_detail', category_id=category.id) }}" class="category-card">
-                <img src="{{ category.thumbnail_url or url_for('static', filename='img/category-bg.jpg') }}" alt="{{ category.name }}">
-                <div class="category-info">
-                    <div class="category-name">{{ category.name }}</div>
-                    <div class="category-count">{{ category.videos|length if category.videos else 0 }} videos</div>
-                </div>
-            </a>
-            {% endfor %}
-        </div>
-    </section>
-</div>
-{% endif %}
-
-<!-- About Cum Commander Section -->
-<div class="container">
-    <section style="margin-top: 40px; margin-bottom: 40px; background-color: var(--bg-light); padding: 30px; border-radius: 8px;">
-        <h2 class="section-title">About Cum Commander</h2>
-        <div style="display: flex; flex-wrap: wrap; gap: 30px; align-items: center;">
-            <div style="flex: 1; min-width: 300px;">
-                <p style="margin-bottom: 20px; line-height: 1.7; color: var(--text-secondary);">
-                    Cum Commander is your ultimate adult content platform featuring the hottest videos from around the web. Our intelligent AI technology helps you discover content that matches your preferences while our secure hosting ensures fast, reliable streaming.
-                </p>
-                <p style="margin-bottom: 20px; line-height: 1.7; color: var(--text-secondary);">
-                    With constantly updated content, premium features, and a user-friendly interface, Cum Commander offers the best adult viewing experience online.
-                </p>
-                <div style="display: flex; gap: 15px; margin-top: 20px;">
-                    <a href="{{ url_for('videos') }}" class="btn">Browse Videos</a>
-                    <a href="#" class="btn" style="background-color: var(--secondary);">Learn More</a>
-                </div>
-            </div>
-            <div style="flex: 1; min-width: 300px; text-align: center;">
-                <div style="display: inline-flex; gap: 15px; flex-wrap: wrap; justify-content: center;">
-                    <div style="background-color: var(--bg-dark); padding: 20px; border-radius: 8px; width: 130px;">
-                        <div style="font-size: 2rem; color: var(--primary); margin-bottom: 10px;">{{ latest_videos|length }}</div>
-                        <div style="color: var(--text-muted); font-size: 0.9rem;">Videos</div>
-                    </div>
-                    <div style="background-color: var(--bg-dark); padding: 20px; border-radius: 8px; width: 130px;">
-                        <div style="font-size: 2rem; color: var(--primary); margin-bottom: 10px;">{{ categories|length }}</div>
-                        <div style="color: var(--text-muted); font-size: 0.9rem;">Categories</div>
-                    </div>
-                    <div style="background-color: var(--bg-dark); padding: 20px; border-radius: 8px; width: 130px;">
-                        <div style="font-size: 2rem; color: var(--primary); margin-bottom: 10px;">HD</div>
-                        <div style="color: var(--text-muted); font-size: 0.9rem;">Quality</div>
-                    </div>
-                    <div style="background-color: var(--bg-dark); padding: 20px; border-radius: 8px; width: 130px;">
-                        <div style="font-size: 2rem; color: var(--primary); margin-bottom: 10px;">24/7</div>
-                        <div style="color: var(--text-muted); font-size: 0.9rem;">Support</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-</div>
-{% endblock %}
+    <div class="footer">
+        <p>&copy; 2025 Cum Commander - Professional Adult Video Platform</p>
+        <p>Powered by Flask, Celery, PostgreSQL, and AI optimization</p>
+    </div>
+</body>
+</html>

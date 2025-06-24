@@ -15,7 +15,7 @@ login_manager = LoginManager()
 migrate = Migrate()
 
 
-def create_app(config_name='production'):
+def create_app(config_name='development'):
     """Application factory pattern"""
     app = Flask(__name__)
     
@@ -80,6 +80,14 @@ def create_app(config_name='production'):
         app.logger.addHandler(file_handler)
         app.logger.setLevel(logging.INFO)
         app.logger.info('Cum Commander startup')
+    
+    # Initialize database tables on first run
+    with app.app_context():
+        try:
+            db.create_all()
+            app.logger.info('Database tables created successfully')
+        except Exception as e:
+            app.logger.error(f'Database initialization error: {e}')
     
     # Register CLI commands
     from app.cli import register_cli_commands

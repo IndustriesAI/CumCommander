@@ -18,7 +18,7 @@ class ProcessingQueue(db.Model):
     # Task data
     source = db.Column(db.String(50))  # eporner, streamtape, etc.
     video_id = db.Column(db.Integer, db.ForeignKey('videos.id'), nullable=True)
-    metadata = db.Column(db.JSON)  # Task-specific data
+    task_metadata = db.Column(db.JSON)  # Task-specific data
     
     # Progress tracking
     progress = db.Column(db.Integer, default=0)  # 0-100%
@@ -70,6 +70,7 @@ class ProcessingQueue(db.Model):
             'progress': self.progress,
             'current_step': self.current_step,
             'error_message': self.error_message,
+            'task_metadata': self.task_metadata,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'completed_at': self.completed_at.isoformat() if self.completed_at else None
         }

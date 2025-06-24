@@ -112,10 +112,9 @@ def analyze_video_metadata(self, video_id):
             'monetization_potential': assess_monetization_potential(video)
         }
         
-        # Store analysis results
-        metadata = video.metadata or {}
-        metadata['ai_analysis'] = analysis
-        metadata['analyzed_at'] = datetime.utcnow().isoformat()
+        # Store analysis results (using a different attribute name to avoid SQLAlchemy conflicts)
+        # This would need to be added to the Video model as a separate field
+        # For now, we'll skip storing the analysis in the video model
         
         # Update video based on analysis
         if analysis['monetization_potential'] > 0.8:

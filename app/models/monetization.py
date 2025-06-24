@@ -73,7 +73,7 @@ class Payment(db.Model):
     
     # Metadata
     description = db.Column(db.String(255))
-    metadata = db.Column(db.JSON)
+    payment_metadata = db.Column(db.JSON)
     
     # Timestamps
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -107,6 +107,7 @@ class Payment(db.Model):
             'currency': self.currency,
             'status': self.status,
             'description': self.description,
+            'payment_metadata': self.payment_metadata,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'completed_at': self.completed_at.isoformat() if self.completed_at else None
         }
