@@ -17,7 +17,10 @@ migrate = Migrate()
 
 def create_app(config_name='development'):
     """Application factory pattern"""
-    app = Flask(__name__)
+    # Set template and static folders to root level
+    app = Flask(__name__, 
+                template_folder='../templates',
+                static_folder='../static')
     
     # Load configuration
     app.config.from_object(f'app.config.{config_name.title()}Config')

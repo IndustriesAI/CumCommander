@@ -31,7 +31,7 @@ def index():
     # Get categories for navigation
     categories = Category.query.filter_by(is_active=True).limit(10).all()
     
-    return render_template('showbox/index.html',
+    return render_template('index.html',
                           featured_videos=featured_videos,
                           trending_videos=trending_videos,
                           recent_videos=recent_videos,
