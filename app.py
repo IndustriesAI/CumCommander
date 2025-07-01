@@ -15,6 +15,7 @@ from sqlalchemy import or_
 from models import db, Video, Category, Tag, User, ProcessingQueue, Setting, video_tags
 # Import API clients
 from api_client import EPornerClient, DoodStreamClient, StreamTapeClient
+from tubecorporate_client import TubeCorporateClient
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -40,6 +41,7 @@ db.init_app(app)
 eporner_client = EPornerClient()
 doodstream_client = DoodStreamClient()
 streamtape_client = StreamTapeClient()
+tubecorporate_client = TubeCorporateClient()
 
 # Helper functions
 def get_setting(key, default=None):
@@ -794,6 +796,13 @@ def admin_settings():
     
     return render_template("admin/settings.html", settings=settings)
 
+@app.route("/admin/tubecorporate")
+@admin_required
+def admin_tubecorporate():
+    """Admin TubeCorporate integration page"""
+    categories = Category.query.all()
+    return render_template("admin/tubecorporate.html", categories=categories)
+
 # Initialize database and admin user
 def init_db():
     """Initialize database with required data"""
@@ -848,6 +857,10 @@ def init_db():
             
             db.session.commit()
             logger.info("Created default settings")
+
+# Register TubeCorporate API routes
+from api_routes_tubecorporate import register_routes
+register_routes(app)
 
 # Initialize database
 init_db()

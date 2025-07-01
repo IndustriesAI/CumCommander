@@ -1,0 +1,432 @@
+"""
+VibeStream - TubeCorporate API Routes
+Routes for searching, importing, and managing TubeCorporate video content
+"""
+import logging
+from flask import Blueprint, request, jsonify, session
+from functools import wraps
+from tubecorporate_client import TubeCorporateClient
+from db_manager import Video, Category, db
+import os
+from datetime import datetime
+
+# Set up logging
+logger = logging.getLogger(__name__)
+
+# Initialize TubeCorporate client
+tube_client: TubeCorporateClient = TubeCorporateClient()
+
+def init_services():
+    """Initialize services if not already done"""
+    global tube_client
+    if tube_client is None:
+        tube_client = TubeCorporateClient()
+        logger.info("TubeCorporate client initialized")
+
+def admin_required(f):
+    """Ensure the user is an admin"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not session.get('admin_logged_in'):
+            return jsonify({"error": "Admin access required"}), 401
+        return f(*args, **kwargs)
+    return decorated_function
+
+# Create blueprint
+tubecorporate_bp = Blueprint('tubecorporate', __name__, url_prefix='/api/tubecorporate')
+
+@tubecorporate_bp.route('/search', methods=['GET'])
+def search_videos():
+    """
+    Search for videos on TubeCorporate
+    
+    Query parameters:
+    - q: Search query
+    - page: Page number (default: 1)
+    - limit: Results per page (default: 20)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    query = request.args.get('q', '')
+    page = int(request.args.get('page', 1))
+    limit = int(request.args.get('limit', 20))
+    
+    if not query:
+        return jsonify({"error": "Search query required"}), 400
+    
+    try:
+        result = tube_client.search_videos(query, page, limit)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate search error: {e}")
+        return jsonify({"error": "Search failed"}), 500
+
+@tubecorporate_bp.route('/videos', methods=['GET'])
+def get_videos():
+    """
+    Get videos from TubeCorporate
+    
+    Query parameters:
+    - category: Video category filter
+    - page: Page number (default: 1)
+    - limit: Results per page (default: 20)
+    - order: Sort order (newest, popular, trending)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    category = request.args.get('category', '')
+    page = int(request.args.get('page', 1))
+    limit = int(request.args.get('limit', 20))
+    days = int(request.args.get('days', 7))
+    sorting = request.args.get('sorting', 'post_date')
+    
+    try:
+        result = tube_client.get_videos(days=days, page=page, limit=limit, 
+                                       sorting=sorting, categories=category)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate get videos error: {e}")
+        return jsonify({"error": "Failed to fetch videos"}), 500
+
+@tubecorporate_bp.route('/trending', methods=['GET'])
+def get_trending_videos():
+    """
+    Get trending videos from TubeCorporate
+    
+    Query parameters:
+    - timeframe: Trending timeframe (day, week, month) - default: day
+    - limit: Number of videos (default: 20)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    timeframe = request.args.get('timeframe', 'day')
+    limit = int(request.args.get('limit', 20))
+    
+    try:
+        result = tube_client.get_trending_videos(timeframe, limit)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate trending videos error: {e}")
+        return jsonify({"error": "Failed to fetch trending videos"}), 500
+
+@tubecorporate_bp.route('/categories', methods=['GET'])
+def get_categories():
+    """
+    Get available categories from TubeCorporate
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    try:
+        result = tube_client.get_categories()
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate categories error: {e}")
+        return jsonify({"error": "Failed to fetch categories"}), 500
+
+@tubecorporate_bp.route('/category/<category_id>', methods=['GET'])
+def get_videos_by_category(category_id):
+    """
+    Get videos by category from TubeCorporate
+    
+    Query parameters:
+    - page: Page number (default: 1)
+    - limit: Results per page (default: 20)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    page = int(request.args.get('page', 1))
+    limit = int(request.args.get('limit', 20))
+    
+    try:
+        result = tube_client.get_videos_by_category(category_id, page, limit)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate category videos error: {e}")
+        return jsonify({"error": "Failed to fetch category videos"}), 500
+
+@tubecorporate_bp.route('/video/<video_id>', methods=['GET'])
+def get_video(video_id):
+    """
+    Get video details from TubeCorporate
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    try:
+        result = tube_client.get_video_details(video_id)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate video details error: {e}")
+        return jsonify({"error": "Failed to fetch video details"}), 500
+
+@tubecorporate_bp.route('/embed/<video_id>', methods=['GET'])
+def get_embed_code(video_id):
+    """
+    Get embed code for a TubeCorporate video
+    
+    Query parameters:
+    - width: Embed width (default: 640)
+    - height: Embed height (default: 360)
+    - autoplay: Enable autoplay (default: false)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    width = int(request.args.get('width', 640))
+    height = int(request.args.get('height', 360))
+    autoplay = request.args.get('autoplay', 'false').lower() == 'true'
+    
+    try:
+        result = tube_client.get_embed_code(video_id, width, height, autoplay)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate embed code error: {e}")
+        return jsonify({"error": "Failed to get embed code"}), 500
+
+@tubecorporate_bp.route('/download/<video_id>', methods=['GET'])
+def get_download_link(video_id):
+    """
+    Get download link for a TubeCorporate video
+    
+    Query parameters:
+    - quality: Video quality (hd, sd) - default: hd
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    quality = request.args.get('quality', 'hd')
+    
+    try:
+        result = tube_client.get_download_link(video_id, quality)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate download link error: {e}")
+        return jsonify({"error": "Failed to get download link"}), 500
+
+@tubecorporate_bp.route('/import', methods=['POST'])
+@admin_required
+def import_video():
+    """
+    Import a video from TubeCorporate to local database
+    
+    Request body:
+    - video_id: TubeCorporate video ID
+    - category_id: Local category ID (optional)
+    - is_featured: Mark as featured (optional)
+    - is_premium: Mark as premium (optional)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    data = request.get_json()
+    if not data or 'video_id' not in data:
+        return jsonify({"error": "video_id is required"}), 400
+    
+    video_id = data['video_id']
+    category_id = data.get('category_id')
+    is_featured = data.get('is_featured', False)
+    is_premium = data.get('is_premium', False)
+    
+    try:
+        # Check if video already exists
+        existing_video = Video.query.filter_by(
+            source_type='tubecorporate',
+            source_id=video_id
+        ).first()
+        
+        if existing_video:
+            return jsonify({"error": "Video already imported"}), 409
+        
+        # Get video details from TubeCorporate
+        tube_video = tube_client.get_video_details(video_id)
+        
+        if "error" in tube_video:
+            return jsonify({"error": f"Failed to fetch video: {tube_video['error']}"}), 500
+        
+        # Normalize video data
+        normalized_video = tube_client.normalize_video_data(tube_video)
+        
+        if not normalized_video:
+            return jsonify({"error": "Failed to normalize video data"}), 500
+        
+        # Create new video entry
+        new_video = Video(
+            title=normalized_video.get('title', 'Untitled'),
+            description=normalized_video.get('description', ''),
+            url=normalized_video.get('url', ''),
+            embed_url=normalized_video.get('embed_url', ''),
+            thumbnail_url=normalized_video.get('thumbnail_url', ''),
+            duration=normalized_video.get('duration', 0),
+            views=0,  # Start with 0 local views
+            likes=0,  # Start with 0 local likes
+            source_type='tubecorporate',
+            source_id=video_id,
+            category_id=category_id,
+            is_featured=is_featured,
+            is_premium=is_premium,
+            tags=','.join(normalized_video.get('tags', [])) if normalized_video.get('tags') else '',
+            created_at=datetime.utcnow()
+        )
+        
+        db.session.add(new_video)
+        db.session.commit()
+        
+        logger.info(f"Successfully imported TubeCorporate video: {video_id}")
+        
+        return jsonify({
+            "message": "Video imported successfully",
+            "video_id": new_video.id,
+            "title": new_video.title
+        })
+    
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"TubeCorporate import error: {e}")
+        return jsonify({"error": "Import failed"}), 500
+
+@tubecorporate_bp.route('/monetization/<video_id>', methods=['GET'])
+def get_monetization_data(video_id):
+    """
+    Get monetization information for a TubeCorporate video
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    try:
+        result = tube_client.get_monetization_data(video_id)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate monetization error: {e}")
+        return jsonify({"error": "Failed to fetch monetization data"}), 500
+
+@tubecorporate_bp.route('/report_view', methods=['POST'])
+def report_view():
+    """
+    Report a video view to TubeCorporate for analytics
+    
+    Request body:
+    - video_id: TubeCorporate video ID
+    - user_ip: User IP address (optional)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    data = request.get_json()
+    if not data or 'video_id' not in data:
+        return jsonify({"error": "video_id is required"}), 400
+    
+    video_id = data['video_id']
+    user_ip = data.get('user_ip', request.remote_addr)
+    
+    try:
+        result = tube_client.report_view(video_id, user_ip)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate view report error: {e}")
+        return jsonify({"error": "Failed to report view"}), 500
+
+@tubecorporate_bp.route('/status', methods=['GET'])
+def api_status():
+    """
+    Check TubeCorporate API status
+    """
+    init_services()
+    
+    try:
+        is_available = tube_client.is_available()
+        
+        return jsonify({
+            "status": "available" if is_available else "unavailable",
+            "api_configured": tube_client.api_key is not None,
+            "service": "TubeCorporate"
+        })
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate status check error: {e}")
+        return jsonify({
+            "status": "error",
+            "error": str(e),
+            "service": "TubeCorporate"
+        }), 500
+
+def register_routes(app):
+    """Register TubeCorporate routes with the app"""
+    app.register_blueprint(tubecorporate_bp)
+    logger.info("TubeCorporate API routes registered")
