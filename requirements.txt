@@ -85,3 +85,4 @@ unidecode
 uvicorn
 werkzeug
 wtforms
+beautifulsoup4

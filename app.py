@@ -803,6 +803,12 @@ def admin_tubecorporate():
     categories = Category.query.all()
     return render_template("admin/tubecorporate.html", categories=categories)
 
+@app.route("/admin/tubecorporate/pipeline")
+@admin_required
+def admin_tubecorporate_pipeline():
+    """TubeCorporate to Mirrored.to pipeline management"""
+    return render_template("admin/tubecorporate_pipeline.html")
+
 # Initialize database and admin user
 def init_db():
     """Initialize database with required data"""

@@ -492,6 +492,251 @@ def api_status():
             "service": "TubeCorporate"
         }), 500
 
+@tubecorporate_bp.route('/pipeline/run', methods=['POST'])
+@admin_required
+def run_pipeline():
+    """
+    Run the complete TubeCorporate to Mirrored.to pipeline
+    
+    Request body:
+    - categories: Comma-separated categories to target
+    - days: Number of days to look back (default: 1)
+    - limit: Maximum videos to process (default: 20)
+    - quality_filter: Apply quality filtering (default: true)
+    - auto_feature: Auto-feature high-quality videos (default: true)
+    """
+    init_services()
+    
+    data = request.get_json() or {}
+    
+    try:
+        from tubecorporate_pipeline import TubeCorporatePipeline
+        
+        pipeline = TubeCorporatePipeline()
+        
+        config = {
+            "categories": data.get("categories", ""),
+            "days": data.get("days", 1),
+            "limit": data.get("limit", 20),
+            "quality_filter": data.get("quality_filter", True),
+            "auto_feature": data.get("auto_feature", True),
+            "update_sitemap": data.get("update_sitemap", False),
+            "notifications": data.get("notifications", False)
+        }
+        
+        logger.info(f"Starting pipeline with config: {config}")
+        result = pipeline.run_full_pipeline(config)
+        
+        return jsonify({
+            "status": "success",
+            "pipeline_result": result,
+            "config": config
+        })
+        
+    except Exception as e:
+        logger.error(f"Pipeline execution failed: {e}")
+        return jsonify({
+            "status": "error",
+            "error": str(e)
+        }), 500
+
+@tubecorporate_bp.route('/pipeline/discover', methods=['POST'])
+@admin_required
+def run_discovery():
+    """
+    Run discovery phase only (no upload or import)
+    
+    Request body:
+    - categories: Categories to search
+    - days: Days to look back
+    - limit: Maximum videos to discover
+    """
+    init_services()
+    
+    data = request.get_json() or {}
+    
+    try:
+        from tubecorporate_pipeline import TubeCorporatePipeline
+        
+        pipeline = TubeCorporatePipeline()
+        
+        discovered_videos = pipeline.discover_videos(
+            days=data.get("days", 1),
+            categories=data.get("categories", ""),
+            limit=data.get("limit", 50),
+            quality_filter=data.get("quality_filter", True)
+        )
+        
+        return jsonify({
+            "status": "success",
+            "discovered_count": len(discovered_videos),
+            "videos": discovered_videos[:10],  # Return first 10 for preview
+            "total_available": len(discovered_videos)
+        })
+        
+    except Exception as e:
+        logger.error(f"Discovery failed: {e}")
+        return jsonify({
+            "status": "error",
+            "error": str(e)
+        }), 500
+
+@tubecorporate_bp.route('/mirrored/upload', methods=['POST'])
+@admin_required
+def upload_to_mirrored():
+    """
+    Upload a specific TubeCorporate video to Mirrored.to
+    
+    Request body:
+    - video_id: TubeCorporate video ID
+    - quality: Upload quality (hd, sd)
+    """
+    init_services()
+    
+    data = request.get_json()
+    if not data or 'video_id' not in data:
+        return jsonify({"error": "video_id is required"}), 400
+    
+    video_id = data['video_id']
+    quality = data.get('quality', 'hd')
+    
+    try:
+        # Get video details from TubeCorporate
+        tube_video = tube_client.get_video_details(video_id)
+        
+        if "error" in tube_video:
+            return jsonify({"error": f"Failed to fetch video: {tube_video['error']}"}), 500
+        
+        # Upload to Mirrored.to
+        from mirrored_uploader import MirroredUploader
+        uploader = MirroredUploader()
+        
+        upload_result = uploader.upload_from_tubecorporate(tube_video, quality)
+        
+        return jsonify({
+            "status": "success" if upload_result.get("success") else "error",
+            "upload_result": upload_result,
+            "original_video": {
+                "id": video_id,
+                "title": tube_video.get("title", ""),
+                "duration": tube_video.get("duration", 0)
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"Mirrored.to upload failed: {e}")
+        return jsonify({
+            "status": "error",
+            "error": str(e)
+        }), 500
+
+@tubecorporate_bp.route('/mirrored/bulk_upload', methods=['POST'])
+@admin_required
+def bulk_upload_to_mirrored():
+    """
+    Bulk upload multiple TubeCorporate videos to Mirrored.to
+    
+    Request body:
+    - video_ids: List of TubeCorporate video IDs
+    - quality: Upload quality (default: hd)
+    - delay: Delay between uploads in seconds (default: 30)
+    """
+    init_services()
+    
+    data = request.get_json()
+    if not data or 'video_ids' not in data:
+        return jsonify({"error": "video_ids list is required"}), 400
+    
+    video_ids = data['video_ids']
+    quality = data.get('quality', 'hd')
+    delay = data.get('delay', 30)
+    
+    if not isinstance(video_ids, list):
+        return jsonify({"error": "video_ids must be a list"}), 400
+    
+    try:
+        from mirrored_uploader import MirroredUploader
+        
+        uploader = MirroredUploader()
+        
+        # Get video data for all IDs
+        tube_videos = []
+        for video_id in video_ids:
+            tube_video = tube_client.get_video_details(video_id)
+            if "error" not in tube_video:
+                tube_videos.append(tube_video)
+        
+        # Bulk upload
+        upload_results = uploader.bulk_upload(tube_videos, delay)
+        
+        successful_uploads = len([r for r in upload_results if r.get("success")])
+        
+        return jsonify({
+            "status": "completed",
+            "total_requested": len(video_ids),
+            "total_processed": len(tube_videos),
+            "successful_uploads": successful_uploads,
+            "upload_results": upload_results
+        })
+        
+    except Exception as e:
+        logger.error(f"Bulk upload failed: {e}")
+        return jsonify({
+            "status": "error",
+            "error": str(e)
+        }), 500
+
+@tubecorporate_bp.route('/pipeline/status', methods=['GET'])
+def pipeline_status():
+    """
+    Get status of pipeline services
+    """
+    try:
+        from mirrored_uploader import MirroredUploader
+        
+        # Check TubeCorporate status
+        tube_status = tube_client.is_available() if tube_client else False
+        
+        # Check Mirrored.to status
+        uploader = MirroredUploader()
+        mirrored_status = uploader.is_available()
+        
+        # Check AI service status
+        from ai_service import AIService
+        ai_service = AIService()
+        ai_status = ai_service.is_available()
+        
+        return jsonify({
+            "pipeline_status": "ready" if all([tube_status, mirrored_status]) else "partial",
+            "services": {
+                "tubecorporate": {
+                    "status": "available" if tube_status else "unavailable",
+                    "configured": tube_client.base_url is not None if tube_client else False
+                },
+                "mirrored_to": {
+                    "status": "available" if mirrored_status else "unavailable",
+                    "configured": True
+                },
+                "ai_service": {
+                    "status": "available" if ai_status else "unavailable",
+                    "configured": ai_status
+                }
+            },
+            "pipeline_features": {
+                "video_discovery": tube_status,
+                "mirrored_upload": mirrored_status,
+                "ai_enhancement": ai_status,
+                "database_import": True
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"Pipeline status check failed: {e}")
+        return jsonify({
+            "pipeline_status": "error",
+            "error": str(e)
+        }), 500
+
 def register_routes(app):
     """Register TubeCorporate routes with the app"""
     app.register_blueprint(tubecorporate_bp)
