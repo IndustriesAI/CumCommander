@@ -402,6 +402,71 @@ def report_view():
         logger.error(f"TubeCorporate view report error: {e}")
         return jsonify({"error": "Failed to report view"}), 500
 
+@tubecorporate_bp.route('/embed', methods=['GET'])
+def get_embed_feed():
+    """
+    Get embed feed from TubeCorporate (matches admin/feeds/embed/ endpoint)
+    
+    Query parameters:
+    - categories: Comma-separated categories (URL encoded)
+    - promo: Promo parameter for affiliate tracking
+    - limit: Number of videos (default: 20)
+    """
+    init_services()
+    
+    if not tube_client.is_available():
+        return jsonify({"error": "TubeCorporate API not available"}), 503
+    
+    categories = request.args.get('categories', '')
+    promo = request.args.get('promo', '')
+    limit = int(request.args.get('limit', 20))
+    
+    try:
+        result = tube_client.get_embed_feed(categories, promo, limit)
+        
+        if "error" in result:
+            return jsonify(result), 500
+        
+        return jsonify(result)
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate embed feed error: {e}")
+        return jsonify({"error": "Failed to fetch embed feed"}), 500
+
+@tubecorporate_bp.route('/test_real_domain', methods=['GET'])
+def test_real_domain():
+    """
+    Test TubeCorporate integration with the real domain format
+    """
+    init_services()
+    
+    # Test with hdzog.com format from the provided URL
+    test_domain = "https://hdzog.com"
+    test_categories = "Amateur,Anal,Asian,Big Tits,Blonde,Brunette"
+    
+    # Create a temporary client for testing
+    from tubecorporate_client import TubeCorporateClient
+    test_client = TubeCorporateClient(test_domain)
+    
+    try:
+        # Test the embed feed endpoint
+        result = test_client.get_embed_feed(categories=test_categories, limit=5)
+        
+        return jsonify({
+            "test_domain": test_domain,
+            "test_categories": test_categories,
+            "result": result,
+            "status": "success" if "error" not in result else "error"
+        })
+    
+    except Exception as e:
+        logger.error(f"TubeCorporate domain test error: {e}")
+        return jsonify({
+            "test_domain": test_domain,
+            "error": str(e),
+            "status": "error"
+        }), 500
+
 @tubecorporate_bp.route('/status', methods=['GET'])
 def api_status():
     """
@@ -415,6 +480,7 @@ def api_status():
         return jsonify({
             "status": "available" if is_available else "unavailable",
             "api_configured": tube_client.api_key is not None,
+            "base_url": tube_client.base_url,
             "service": "TubeCorporate"
         })
     

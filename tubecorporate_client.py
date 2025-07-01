@@ -109,6 +109,32 @@ class TubeCorporateClient:
         logger.info(f"Fetching videos from TubeCorporate - days: {days}, page {page}, limit {limit}")
         return self._make_request("videos_feed.php", params)
     
+    def get_embed_feed(self, categories: str = "", promo: str = "", limit: int = 20) -> Dict[str, Any]:
+        """
+        Get embed feed from TubeCorporate (like the provided URL)
+        
+        Args:
+            categories (str): Comma-separated categories (URL encoded)
+            promo (str): Promo parameter for affiliate tracking
+            limit (int): Number of videos to fetch
+            
+        Returns:
+            dict: Embed feed response
+        """
+        # Use the admin/feeds/embed endpoint like in the provided URL
+        params = {
+            "l": limit,
+            "feed_format": "json1"
+        }
+        
+        if categories:
+            params["categories"] = categories
+        if promo:
+            params["promo"] = promo
+        
+        logger.info(f"Fetching embed feed from TubeCorporate - categories: {categories[:50]}...")
+        return self._make_request("admin/feeds/embed/", params)
+    
     def get_video_details(self, video_id: str) -> Dict[str, Any]:
         """
         Get detailed information about a specific video
