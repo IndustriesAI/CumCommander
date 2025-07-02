@@ -50,11 +50,17 @@ def create_app(config_object=None):
     from monetization import monetization_bp
     from views import views_bp
     
+    # Import HClips API blueprint
+    from backend.api.v1.hclips import hclips_bp
+    
     # Register the Flask template blueprints
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp, url_prefix='/admin')
     app.register_blueprint(monetization_bp)
     app.register_blueprint(views_bp)
+    
+    # Register HClips API blueprint
+    app.register_blueprint(hclips_bp)
     
     # Register the API blueprint
     app.register_blueprint(api_bp)
