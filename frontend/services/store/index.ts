@@ -1,7 +1,8 @@
-/**
- * VibeStream Store Module
- * Exports components and utilities for data management
- */
 
-export { DataStore, getDataStore } from './DataStore';
-export { DataProvider, useDataStore } from './DataContext';
+/**
+ * Frontend Store Module
+ * State management for the VibeStream frontend
+ */
+export { DataProvider, useData } from './DataContext';
+export { DataStore } from './DataStore';
+export type { VideoData, CategoryData, UserData } from './DataStore';

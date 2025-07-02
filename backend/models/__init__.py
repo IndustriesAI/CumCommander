@@ -1,17 +1,30 @@
-"""
-Models package initialization
-"""
-from backend.app import db
-from datetime import datetime
 
-# Import models to ensure they are registered with SQLAlchemy
-from backend.models.user import User
-from backend.models.video import Video, VideoMonetization
-from backend.models.category import Category
-from backend.models.processing_queue import ProcessingQueue
-from backend.models.setting import Setting
-from backend.models.monetization import MonetizationLink, Conversion, GeoTargeting
+"""
+Backend Models Module
+Database models for the VibeStream platform
+"""
+from .user import User
+from .video import Video
+from .category import Category
+from .monetization import MonetizationSettings, ReferralLink, Revenue
+from .processing_queue import ProcessingQueue
+from .setting import Setting
+
+# Import the database instance
+from backend.app import db
 
 def init_db():
-    """Initialize the database with required tables"""
-    db.create_all()
+    """Initialize database tables"""
+    try:
+        db.create_all()
+        print("✅ Database tables created successfully")
+        return True
+    except Exception as e:
+        print(f"❌ Error creating database tables: {e}")
+        return False
+
+__all__ = [
+    'User', 'Video', 'Category', 'MonetizationSettings', 
+    'ReferralLink', 'Revenue', 'ProcessingQueue', 'Setting',
+    'init_db', 'db'
+]

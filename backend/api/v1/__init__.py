@@ -1,11 +1,14 @@
+
 """
-API v1 package initialization
+API Version 1 Module
+Version 1 API endpoints
 """
 from flask import Blueprint
 
-# Create API blueprint
-api_bp = Blueprint('api', __name__, url_prefix='/api/v1')
+# Create v1 API blueprint
+api_bp = Blueprint('api_v1', __name__)
 
-# We need to import routes after creating the blueprint to avoid circular imports
-# This is where all the endpoints are registered with the blueprint
-from backend.api.v1 import routes
+# Import all route modules to register them
+from . import auth, admin, monetization, views, hclips
+
+__all__ = ['api_bp']
