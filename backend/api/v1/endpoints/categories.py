@@ -129,3 +129,73 @@ def get_category_videos(slug):
             'prev_num': videos.prev_num if videos.has_prev else None
         }
     })
+"""
+Category API endpoints
+"""
+from flask import Blueprint, jsonify, request
+from backend.models import Category, Video
+
+bp = Blueprint('categories', __name__)
+
+@bp.route('/')
+def get_categories():
+    """Get all categories"""
+    try:
+        categories = Category.query.filter_by(is_active=True).all()
+        return jsonify([{
+            'id': category.id,
+            'name': category.name,
+            'slug': category.slug,
+            'description': category.description,
+            'video_count': Video.query.filter_by(category_id=category.id, status='active').count()
+        } for category in categories])
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/<slug>')
+def get_category(slug):
+    """Get category by slug"""
+    try:
+        category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
+        return jsonify({
+            'id': category.id,
+            'name': category.name,
+            'slug': category.slug,
+            'description': category.description,
+            'video_count': Video.query.filter_by(category_id=category.id, status='active').count()
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/<slug>/videos')
+def get_category_videos(slug):
+    """Get videos in category"""
+    try:
+        category = Category.query.filter_by(slug=slug, is_active=True).first_or_404()
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 20, type=int)
+        
+        videos = Video.query.filter_by(
+            category_id=category.id, 
+            status='active'
+        ).paginate(page=page, per_page=per_page, error_out=False)
+        
+        return jsonify({
+            'category': {
+                'id': category.id,
+                'name': category.name,
+                'slug': category.slug
+            },
+            'videos': [{
+                'id': video.id,
+                'title': video.title,
+                'thumbnail_url': video.thumbnail_url,
+                'duration': video.duration,
+                'view_count': video.view_count
+            } for video in videos.items],
+            'total': videos.total,
+            'pages': videos.pages,
+            'current_page': page
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500

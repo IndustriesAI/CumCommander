@@ -472,3 +472,69 @@ def admin_get_stats():
             'conversion_rate': conversion_rate
         }
     })
+"""
+Admin API endpoints
+"""
+from flask import Blueprint, jsonify, request
+from flask_login import login_required, current_user
+from backend.models import User, Video, Category, get_model_stats
+
+bp = Blueprint('admin', __name__)
+
+@bp.before_request
+@login_required
+def require_admin():
+    """Require admin access for all endpoints"""
+    if not current_user.is_admin:
+        return jsonify({'error': 'Admin access required'}), 403
+
+@bp.route('/stats')
+def get_stats():
+    """Get admin statistics"""
+    try:
+        stats = get_model_stats()
+        return jsonify(stats)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/users')
+def get_users():
+    """Get all users"""
+    try:
+        users = User.query.all()
+        return jsonify([{
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'is_admin': user.is_admin,
+            'is_active': user.is_active,
+            'created_at': user.created_at.isoformat()
+        } for user in users])
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/videos')
+def get_videos():
+    """Get all videos with pagination"""
+    try:
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 20, type=int)
+        
+        videos = Video.query.paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        
+        return jsonify({
+            'videos': [{
+                'id': video.id,
+                'title': video.title,
+                'source_platform': video.source_platform,
+                'status': video.status,
+                'created_at': video.created_at.isoformat()
+            } for video in videos.items],
+            'total': videos.total,
+            'pages': videos.pages,
+            'current_page': page
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500

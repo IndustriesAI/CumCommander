@@ -391,3 +391,83 @@ def set_video_monetization(video_id):
         'created_at': monetization.created_at.isoformat() if monetization.created_at else None,
         'updated_at': monetization.updated_at.isoformat() if monetization.updated_at else None
     })
+"""
+Monetization API endpoints
+"""
+from flask import Blueprint, jsonify, request
+from flask_login import login_required, current_user
+from backend.models import MonetizationSettings, ReferralLink, Revenue
+
+bp = Blueprint('monetization', __name__)
+
+@bp.route('/settings')
+@login_required
+def get_monetization_settings():
+    """Get user monetization settings"""
+    try:
+        settings = MonetizationSettings.query.filter_by(user_id=current_user.id).first()
+        if not settings:
+            return jsonify({'message': 'No monetization settings found'}), 404
+        
+        return jsonify({
+            'id': settings.id,
+            'commission_rate': float(settings.commission_rate),
+            'payment_threshold': float(settings.payment_threshold),
+            'payment_method': settings.payment_method,
+            'auto_withdraw': settings.auto_withdraw,
+            'is_active': settings.is_active
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/referral-links')
+@login_required
+def get_referral_links():
+    """Get user referral links"""
+    try:
+        links = ReferralLink.query.filter_by(user_id=current_user.id).all()
+        return jsonify([{
+            'id': link.id,
+            'link_id': link.link_id,
+            'url': link.url,
+            'clicks': link.clicks,
+            'conversions': link.conversions,
+            'revenue': float(link.revenue),
+            'created_at': link.created_at.isoformat()
+        } for link in links])
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/revenue')
+@login_required
+def get_revenue():
+    """Get user revenue records"""
+    try:
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 20, type=int)
+        
+        revenues = Revenue.query.filter_by(user_id=current_user.id).paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        
+        total_revenue = Revenue.query.filter_by(
+            user_id=current_user.id, 
+            status='paid'
+        ).with_entities(Revenue.amount).all()
+        total_amount = sum(r.amount for r in total_revenue)
+        
+        return jsonify({
+            'revenues': [{
+                'id': revenue.id,
+                'amount': float(revenue.amount),
+                'source': revenue.source,
+                'status': revenue.status,
+                'created_at': revenue.created_at.isoformat()
+            } for revenue in revenues.items],
+            'total': revenues.total,
+            'pages': revenues.pages,
+            'current_page': page,
+            'total_revenue': float(total_amount)
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500

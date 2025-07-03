@@ -3,6 +3,13 @@
 Backend Models Module
 Database models for the VibeStream platform
 """
+try:
+    from backend.app import db
+except ImportError:
+    # Fallback for direct imports
+    from flask_sqlalchemy import SQLAlchemy
+    db = SQLAlchemy()
+
 from .user import User
 from .video import Video, VideoMonetization
 from .category import Category
@@ -13,31 +20,32 @@ from .monetization import (
 from .processing_queue import ProcessingQueue
 from .setting import Setting
 
-# Import the database instance
-from backend.app import db
-
-def init_db():
+def init_db(app=None):
     """Initialize database tables"""
     try:
-        # Import all models to ensure they're registered
-        from . import user, video, category, monetization, processing_queue, setting
+        if app:
+            with app.app_context():
+                db.create_all()
+        else:
+            db.create_all()
         
-        # Create all tables
-        db.create_all()
         print("✅ Database tables created successfully")
         
         # Create default admin user if it doesn't exist
-        admin_user = User.query.filter_by(username='admin').first()
-        if not admin_user:
-            admin_user = User(
-                username='admin',
-                email='admin@vibestream.com',
-                is_admin=True
-            )
-            admin_user.set_password('admin123')
-            db.session.add(admin_user)
-            db.session.commit()
-            print("✅ Default admin user created")
+        try:
+            admin_user = User.query.filter_by(username='admin').first()
+            if not admin_user:
+                admin_user = User(
+                    username='admin',
+                    email='admin@vibestream.com',
+                    is_admin=True
+                )
+                admin_user.set_password('admin123')
+                db.session.add(admin_user)
+                db.session.commit()
+                print("✅ Default admin user created")
+        except Exception as e:
+            print(f"⚠️ Admin user creation: {e}")
         
         # Create default settings
         default_settings = [
@@ -49,23 +57,32 @@ def init_db():
             ('currency', 'USD', 'Default currency', 'monetization')
         ]
         
-        for key, value, description, category in default_settings:
-            if not Setting.query.filter_by(key=key).first():
-                setting = Setting(
-                    key=key,
-                    value=value,
-                    description=description,
-                    category=category
-                )
-                db.session.add(setting)
+        try:
+            for key, value, description, category in default_settings:
+                if not Setting.query.filter_by(key=key).first():
+                    setting = Setting(
+                        key=key,
+                        value=value,
+                        description=description,
+                        category=category
+                    )
+                    db.session.add(setting)
+            
+            db.session.commit()
+            print("✅ Default settings created")
+        except Exception as e:
+            print(f"⚠️ Settings creation: {e}")
+            db.session.rollback()
         
-        db.session.commit()
-        print("✅ Default settings created")
         return True
         
     except Exception as e:
         print(f"❌ Error creating database tables: {e}")
-        db.session.rollback()
+        if 'db' in locals():
+            try:
+                db.session.rollback()
+            except:
+                pass
         return False
 
 def get_model_stats():

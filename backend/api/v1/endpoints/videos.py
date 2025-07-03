@@ -345,3 +345,81 @@ def get_featured_videos():
         'success': True,
         'videos': videos_data
     })
+"""
+Video API endpoints
+"""
+from flask import Blueprint, jsonify, request
+from backend.models import Video, Category
+
+bp = Blueprint('videos', __name__)
+
+@bp.route('/')
+def get_videos():
+    """Get videos with filtering and pagination"""
+    try:
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 20, type=int)
+        category = request.args.get('category')
+        search = request.args.get('search')
+        
+        query = Video.query.filter_by(status='active')
+        
+        if category:
+            query = query.join(Category).filter(Category.name == category)
+        
+        if search:
+            query = query.filter(Video.title.contains(search))
+        
+        videos = query.paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        
+        return jsonify({
+            'videos': [{
+                'id': video.id,
+                'title': video.title,
+                'description': video.description,
+                'thumbnail_url': video.thumbnail_url,
+                'embed_code': video.embed_code,
+                'duration': video.duration,
+                'view_count': video.view_count,
+                'created_at': video.created_at.isoformat()
+            } for video in videos.items],
+            'total': videos.total,
+            'pages': videos.pages,
+            'current_page': page
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/<int:video_id>')
+def get_video(video_id):
+    """Get single video details"""
+    try:
+        video = Video.query.get_or_404(video_id)
+        return jsonify({
+            'id': video.id,
+            'title': video.title,
+            'description': video.description,
+            'thumbnail_url': video.thumbnail_url,
+            'embed_code': video.embed_code,
+            'duration': video.duration,
+            'view_count': video.view_count,
+            'source_platform': video.source_platform,
+            'source_id': video.source_id,
+            'created_at': video.created_at.isoformat()
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/<int:video_id>/view', methods=['POST'])
+def increment_view(video_id):
+    """Increment video view count"""
+    try:
+        video = Video.query.get_or_404(video_id)
+        video.view_count = (video.view_count or 0) + 1
+        from backend.models import db
+        db.session.commit()
+        return jsonify({'view_count': video.view_count})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
