@@ -1,3 +1,4 @@
+
 """
 Video model for storing video metadata
 """
@@ -9,6 +10,8 @@ from backend.app import db
 
 class Video(db.Model):
     """Video model for storing video metadata"""
+    __tablename__ = 'video'
+    
     id = db.Column(db.Integer, primary_key=True)
     source_id = db.Column(db.String(64), nullable=False)
     source_platform = db.Column(db.String(32), nullable=False)
@@ -42,7 +45,10 @@ class Video(db.Model):
         """Get tags as a list"""
         if not self.tags:
             return []
-        return json.loads(self.tags)
+        try:
+            return json.loads(self.tags)
+        except json.JSONDecodeError:
+            return []
     
     def set_tags(self, tags_list):
         """Set tags from a list"""
@@ -58,8 +64,11 @@ class Video(db.Model):
     
     def get_slug(self):
         """Get a URL-friendly slug for the video"""
-        from backend.core.utils import slugify
-        return slugify(self.title)
+        import re
+        # Simple slugify function
+        slug = re.sub(r'[^\w\s-]', '', self.title.lower())
+        slug = re.sub(r'[-\s]+', '-', slug)
+        return slug.strip('-')
     
     def generate_seo_content(self):
         """Generate SEO-optimized titles and descriptions"""
@@ -80,16 +89,23 @@ class Video(db.Model):
                 self.seo_description = f"Watch {self.title} featuring {tags_text}. High quality adult video in {category_name} category."
             else:
                 self.seo_description = f"Watch {self.title}. High quality adult video in {category_name} category."
+    
+    def increment_views(self):
+        """Increment view count"""
+        self.views = (self.views or 0) + 1
+        db.session.commit()
 
 
 class VideoMonetization(db.Model):
     """Model for video-specific monetization settings"""
+    __tablename__ = 'video_monetization'
+    
     id = db.Column(db.Integer, primary_key=True)
     video_id = db.Column(db.Integer, db.ForeignKey('video.id'), nullable=False)
     monetization_type = db.Column(db.String(32), default='default') # default, ads, links, both, none
     ad_frequency = db.Column(db.Integer, default=30)  # Seconds between ads
-    primary_link_id = db.Column(db.Integer, db.ForeignKey('monetization_link.id'))
-    secondary_link_id = db.Column(db.Integer, db.ForeignKey('monetization_link.id'))
+    primary_link_id = db.Column(db.Integer, db.ForeignKey('monetization_links.id'))
+    secondary_link_id = db.Column(db.Integer, db.ForeignKey('monetization_links.id'))
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
