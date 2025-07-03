@@ -43,4 +43,4 @@ class Config:
     LOG_LEVEL = getattr(logging, os.environ.get("LOG_LEVEL", "INFO"))
     
     # Demo/development mode - automatically makes all users admins
-    DEMO_MODE = os.environ.get("DEMO_MODE", "True").lower() == "true"
+    DEMO_MODE = os.environ.get("DEMO_MODE", "False").lower() == "false"
