@@ -2,14 +2,13 @@ modules = ["python-3.11", "nodejs-20", "python3", "postgresql-16"]
 
 [nix]
 channel = "stable-24_05"
-packages = ["gh", "jq", "libxcrypt", "lsof", "openssl", "postgresql", "redis", "run", "sqlite", "mailutils", "imagemagick_light"]
+packages = ["gh", "imagemagick_light", "jq", "libxcrypt", "lsof", "mailutils", "openssl", "postgresql", "redis", "run", "sqlite"]
 
 [deployment]
 deploymentTarget = "autoscale"
 run = ["gunicorn", "--bind", "0.0.0.0:5000", "main:app"]
 
 [workflows]
-runButton = "Start CumCommander"
 
 [[workflows.workflow]]
 name = "Project"

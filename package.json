@@ -17,6 +17,7 @@
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@types/video.js": "^7.3.58",
+    "@videojs/http-streaming": "^3.17.0",
     "autoprefixer": "^10.4.21",
     "axios": "^1.8.4",
     "body-parser": "^2.2.0",
