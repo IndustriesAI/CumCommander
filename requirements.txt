@@ -86,3 +86,4 @@ uvicorn
 werkzeug
 wtforms
 beautifulsoup4
+replit

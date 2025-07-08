@@ -4,9 +4,7 @@ This module handles video operations including uploads to hosting services
 """
 import json
 import logging
-import os
 from urllib.parse import urlparse
-from flask import current_app
 from models import db, Video, ProcessingQueue
 from api_client import EPornerClient, DoodStreamClient, StreamTapeClient, MirroredToClient
 
